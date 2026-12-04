@@ -1,0 +1,404 @@
+import { addDays, countdownLabel, currentTimeLabel, dayDifference, dueLabel, formatDate, formatShortDate, taipeiDate, todayWeekday, weekLabel } from "./date-utils.js";
+import { getDailyHoroscope, getDailyQuote, getMockWeather, mockAuth, TAIWAN_CITIES, ZODIAC_SIGNS } from "./mock-services.js";
+import { getWeekCourses, mockRepository, tasksByCourse } from "./mock-repository.js";
+import { buildWeekTable } from "./timetable-utils.js";
+
+const loginView = document.querySelector("#login-view");
+const appShell = document.querySelector("#app-shell");
+const viewRoot = document.querySelector("#view-root");
+const dialogRoot = document.querySelector("#dialog-root");
+const toastRegion = document.querySelector("#toast-region");
+const routeTitles = { home: "今日總覽", courses: "課程管理", tasks: "課程事項", countdowns: "事件倒數", settings: "設定" };
+const taskTypeLabels = { assignment: "作業", exam: "考試", todo: "待辦" };
+const state = { user: null, data: null, route: "home", weather: null, weatherLoading: false, weatherError: "" };
+state.mobileScheduleDay = Math.min(5, todayWeekday());
+let lastFocusedElement = null;
+let toastTimer;
+
+function escapeHtml(value = "") {
+  return String(value).replace(/[&<>"']/g, (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[char]);
+}
+
+function refreshData() { state.data = mockRepository.connect(state.user.id); }
+function today() { return taipeiDate(); }
+function timeGreeting() {
+  const hour = Number(new Intl.DateTimeFormat("en-US", { timeZone: "Asia/Taipei", hour: "2-digit", hour12: false }).format(new Date()));
+  return hour < 11 ? "早安" : hour < 18 ? "午安" : "晚安";
+}
+function showToast(message, tone = "success") {
+  clearTimeout(toastTimer);
+  toastRegion.innerHTML = `<div class="toast toast-${tone}" role="status"><span class="toast-mark">${tone === "error" ? "!" : "✓"}</span>${escapeHtml(message)}</div>`;
+  toastTimer = setTimeout(() => { toastRegion.innerHTML = ""; }, 3200);
+}
+
+function startSession(user) {
+  state.user = user;
+  refreshData();
+  state.route = "home";
+  state.weather = null;
+  state.weatherError = "";
+  loginView.hidden = true;
+  appShell.hidden = false;
+  render();
+  if (state.data.profile.weatherLocation) refreshWeather();
+}
+
+function stopSession() {
+  mockAuth.signOut();
+  state.user = null;
+  state.data = null;
+  state.weather = null;
+  state.weatherError = "";
+  appShell.hidden = true;
+  loginView.hidden = false;
+}
+
+document.querySelector("#login-button").addEventListener("click", async (event) => {
+  const button = event.currentTarget;
+  const error = document.querySelector("#login-error");
+  button.disabled = true;
+  error.hidden = true;
+  try {
+    const user = await mockAuth.signIn(document.querySelector("#demo-account").value);
+    startSession(user);
+  } catch (cause) {
+    error.textContent = cause.message || "無法進入示範帳號，請重試。";
+    error.hidden = false;
+  } finally { button.disabled = false; }
+});
+
+document.querySelector("#avatar-button").addEventListener("click", () => navigate("settings"));
+
+function render() {
+  if (!state.user || !state.data) return;
+  const { displayName, initials } = state.user;
+  document.querySelector("#page-title").textContent = routeTitles[state.route];
+  document.querySelector("#today-chip").textContent = formatDate(today());
+  document.querySelector("#avatar-button").textContent = initials;
+  document.querySelector("#user-mini").innerHTML = `<div class="user-avatar">${escapeHtml(initials)}</div><div class="user-mini-copy"><strong>${escapeHtml(displayName)}</strong><span>示範帳號</span></div><button class="icon-button user-logout" type="button" data-action="logout" aria-label="登出">↗</button>`;
+  document.querySelectorAll("[data-route]").forEach((button) => {
+    button.classList.toggle("active", button.dataset.route === state.route);
+    if (button.tagName === "BUTTON") button.setAttribute("aria-current", button.dataset.route === state.route ? "page" : "false");
+  });
+  const pages = { home: renderHome, courses: renderCourses, tasks: renderTasks, countdowns: renderCountdowns, settings: renderSettings };
+  viewRoot.innerHTML = pages[state.route]();
+}
+
+function navigate(route) {
+  if (!(route in routeTitles)) return;
+  state.route = route;
+  render();
+  viewRoot.focus({ preventScroll: true });
+  window.scrollTo({ top: 0, behavior: "smooth" });
+}
+
+function weatherPanel() {
+  const location = state.data.profile.weatherLocation;
+  if (!location) return `<section class="panel weather-panel weather-empty"><div class="panel-heading"><div><span class="eyebrow">LOCAL FORECAST</span><h2>今日天氣</h2></div><span class="weather-icon">☼</span></div><p class="muted-copy">選擇所在城市，查看今日天氣與逐時降雨。</p><button class="button button-secondary button-small" data-route="settings">設定天氣城市 <span aria-hidden="true">→</span></button></section>`;
+  if (state.weatherLoading) return `<section class="panel weather-panel"><div class="panel-heading"><div><span class="eyebrow">LOCAL FORECAST</span><h2>${escapeHtml(location.label)}天氣</h2></div><span class="weather-icon">☼</span></div><div class="loading-line"><span class="loading-spinner"></span>正在整理示範天氣資料…</div></section>`;
+  if (state.weatherError || !state.weather) return `<section class="panel weather-panel"><div class="panel-heading"><div><span class="eyebrow">LOCAL FORECAST</span><h2>${escapeHtml(location.label)}天氣</h2></div><span class="weather-icon">☼</span></div><div class="notice notice-warning"><span>!</span><p>${escapeHtml(state.weatherError || "尚無天氣資料。")}</p></div><button class="button button-secondary button-small" data-action="weather-refresh">重新載入天氣</button></section>`;
+  const weather = state.weather;
+  const rain = Math.max(...weather.hourlyRain);
+  const suggestions = [];
+  if (rain >= 50) suggestions.push("建議攜帶雨具");
+  if (weather.low <= 18) suggestions.push("建議加件外套");
+  if (weather.high >= 28) suggestions.push("建議選擇透氣衣物");
+  return `<section class="panel weather-panel">
+    <div class="panel-heading"><div><span class="eyebrow">LOCAL FORECAST</span><h2>${escapeHtml(weather.location)}天氣</h2></div><button class="icon-button refresh-button" type="button" data-action="weather-refresh" aria-label="更新天氣">↻</button></div>
+    <div class="weather-now"><div><div class="temperature">${weather.currentTemperature}<span>°</span></div><p class="weather-condition">${escapeHtml(weather.condition)}</p></div><div class="weather-sun" aria-hidden="true">☀</div></div>
+    <div class="weather-range"><span><i class="temp-dot temp-high"></i>最高 <strong>${weather.high}°</strong></span><span><i class="temp-dot temp-low"></i>最低 <strong>${weather.low}°</strong></span><span class="rain-peak">降雨最高 <strong>${rain}%</strong></span></div>
+    <div class="suggestions">${suggestions.length ? suggestions.map((text) => `<span class="suggestion-chip">${escapeHtml(text)}</span>`).join("") : `<span class="suggestion-chip suggestion-calm">今天適合輕鬆出門</span>`}</div>
+    <div class="hourly-heading"><strong>今日逐時降雨機率</strong><span>00–23 時</span></div>
+    <div class="hourly-scroll" tabindex="0" aria-label="今日 24 小時逐時降雨機率"><div class="hourly-list">${weather.hourlyRain.map((chance, hour) => `<div class="hour-cell"><span>${String(hour).padStart(2, "0")}</span><div class="rain-track"><i style="height:${Math.max(4, chance)}%"></i></div><strong>${chance}%</strong></div>`).join("")}</div></div>
+    <div class="weather-meta"><span>更新於 ${escapeHtml(weather.updatedAt)}</span><span>${escapeHtml(weather.source)}</span></div>
+  </section>`;
+}
+
+function taskRow(item, course, compact = false) {
+  const deadline = dueLabel(item.dueDate, today());
+  const countdown = state.data.countdowns.some((entry) => entry.sourceType === "courseItem" && entry.sourceItemId === item.id);
+  return `<div class="task-row ${item.completed ? "is-complete" : ""} ${compact ? "task-row-compact" : ""}">
+    <button class="check-button ${item.completed ? "checked" : ""}" data-action="toggle-item" data-id="${escapeHtml(item.id)}" type="button" aria-label="${item.completed ? "標記未完成" : "標記完成"}：${escapeHtml(item.title)}" aria-pressed="${item.completed}">${item.completed ? "✓" : ""}</button>
+    <div class="task-copy"><div class="task-name-line"><strong class="task-title">${escapeHtml(item.title)}</strong><span class="type-chip type-${escapeHtml(item.type)}">${escapeHtml(taskTypeLabels[item.type] || "待辦")}</span></div><div class="task-subline">${course ? `<span>${escapeHtml(course.title)}</span><span class="sub-dot">·</span>` : ""}<span>${formatShortDate(item.dueDate)}</span><span class="deadline-tag deadline-${deadline.tone}">${item.completed ? "已完成" : escapeHtml(deadline.label)}</span></div></div>
+    <div class="task-actions"><button class="icon-button" data-action="edit-item" data-id="${escapeHtml(item.id)}" aria-label="編輯${escapeHtml(item.title)}" type="button">✎</button>${countdown ? `<button class="icon-button active-countdown" data-action="remove-item-countdown" data-id="${escapeHtml(item.id)}" aria-label="移出倒數" type="button">◷</button>` : `<button class="icon-button" data-action="add-item-countdown" data-id="${escapeHtml(item.id)}" aria-label="加入倒數" type="button">◷</button>`}<button class="icon-button danger-icon" data-action="delete-item" data-id="${escapeHtml(item.id)}" aria-label="刪除${escapeHtml(item.title)}" type="button">×</button></div>
+  </div>`;
+}
+
+function renderWeeklyTimetable(courses, items, date) {
+  const table = buildWeekTable(courses, date);
+  const dayHeaders = table.days.map(({ weekday, date: dayDate }) => {
+    const isToday = dayDate === date;
+    return `<th scope="col" data-weekday="${weekday}" class="${isToday ? "is-today" : ""}"><span>${escapeHtml(weekLabel(weekday))}</span><strong>${escapeHtml(formatShortDate(dayDate))}</strong>${isToday ? `<i>今天</i>` : ""}</th>`;
+  }).join("");
+  const rows = table.rows.map(({ period, cells }) => `<tr><th scope="row"><span>第 ${String(period).padStart(2, "0")} 節</span></th>${cells.map(({ weekday, courses: slotCourses }) => {
+    if (!slotCourses.length) return `<td data-weekday="${weekday}" class="empty-slot"><button class="slot-add" data-action="new-course" data-weekday="${weekday}" type="button" aria-label="在${weekLabel(weekday)}第 ${period} 節新增課程">＋</button></td>`;
+    return `<td data-weekday="${weekday}">${slotCourses.map((course) => {
+      const related = items.filter((item) => item.courseId === course.id).sort((a, b) => a.dueDate.localeCompare(b.dueDate));
+      const visibleItems = related.slice(0, 2);
+      return `<article class="timetable-course"><div class="timetable-course-top"><span class="timetable-time">${escapeHtml(course.startTime)}–${escapeHtml(course.endTime)}</span><button class="icon-button timetable-edit" data-action="edit-course" data-id="${escapeHtml(course.id)}" type="button" aria-label="編輯${escapeHtml(course.title)}">✎</button></div><h3>${escapeHtml(course.title)}</h3><p class="timetable-room">${escapeHtml(course.location)}</p>${course.instructor ? `<p class="timetable-instructor">${escapeHtml(course.instructor)}</p>` : ""}${visibleItems.length ? `<div class="timetable-tasks">${visibleItems.map((item) => { const status = item.completed ? { label: "已完成", tone: "muted" } : dueLabel(item.dueDate, date); return `<div class="timetable-task ${item.completed ? "is-complete" : ""}"><button class="schedule-task-toggle ${item.completed ? "checked" : ""}" data-action="toggle-item" data-id="${escapeHtml(item.id)}" type="button" aria-label="${item.completed ? "標記未完成" : "標記完成"}：${escapeHtml(item.title)}" aria-pressed="${item.completed}">${item.completed ? "✓" : ""}</button><span class="timetable-task-copy"><span>${escapeHtml(item.title)}</span><small class="deadline-${status.tone}">${escapeHtml(status.label)}</small></span></div>`; }).join("")}${related.length > 2 ? `<button class="more-course-tasks" data-route="tasks" type="button">另有 ${related.length - 2} 項，查看全部</button>` : ""}</div>` : ""}<button class="timetable-add-task" data-action="new-item" data-course-id="${escapeHtml(course.id)}" type="button">＋ 新增事項</button></article>`;
+    }).join("")}</td>`;
+  }).join("")}</tr>`).join("");
+  return `<div class="mobile-day-picker" role="group" aria-label="選擇平日課表">${table.weekdays.map((day) => `<button type="button" data-action="select-schedule-day" data-weekday="${day}" class="${day === state.mobileScheduleDay ? "active" : ""}" aria-pressed="${day === state.mobileScheduleDay}">${weekLabel(day).replace("星期", "週")}</button>`).join("")}</div><div class="timetable-scroll"><table class="weekly-timetable" data-mobile-day="${state.mobileScheduleDay}"><thead><tr><th scope="col" class="period-heading">節次</th>${dayHeaders}</tr></thead><tbody>${rows}</tbody></table></div>`;
+}
+
+function renderHome() {
+  const date = today();
+  const courses = [...state.data.courses];
+  const allItems = tasksByCourse(state.data.courseItems, state.data.courses);
+  const todayCourses = getWeekCourses(courses, date);
+  const completeCount = allItems.filter((item) => item.completed).length;
+  const pendingCount = allItems.length - completeCount;
+  const countdowns = [...state.data.countdowns].sort((a, b) => a.eventDate.localeCompare(b.eventDate)).slice(0, 2);
+  const horoscope = getDailyHoroscope(state.data.profile.zodiacSign, date);
+  const quote = getDailyQuote(date);
+  const weekTable = buildWeekTable(courses, date);
+  return `<div class="page-content dashboard-content">
+    <div class="welcome-row"><div><span class="eyebrow">${escapeHtml(formatDate(date).toUpperCase())} · ${escapeHtml(formatShortDate(weekTable.monday))} – ${escapeHtml(formatShortDate(weekTable.friday))}</span><h1>本週課表<span class="heading-period">。</span></h1><p>${escapeHtml(state.user.displayName)}，這週有 ${courses.filter((course) => course.weekday <= 5).length} 堂課；今天 ${todayCourses.length} 堂，${pendingCount} 項待辦尚未完成。</p></div><button class="button button-primary" data-action="new-course"><span class="plus">＋</span>新增課程</button></div>
+    <div class="dashboard-grid">
+      <div class="dashboard-main-column">
+        <section class="panel timetable-panel"><div class="section-heading timetable-heading"><div><span class="eyebrow">MONDAY – FRIDAY · 10 PERIODS</span><h2>每週固定課程 <span class="heading-count">${courses.filter((course) => course.weekday <= 5).length}</span></h2></div><button class="text-button" data-route="courses">課程管理 <span aria-hidden="true">→</span></button></div>
+          <p class="timetable-hint">課程依每日開始時間排列；每格顯示教室與最多兩項待辦。</p>
+          ${renderWeeklyTimetable(courses, state.data.courseItems, date)}
+          ${courses.some((course) => course.weekday <= 5) ? "" : `<div class="timetable-empty-note">平日課表還是空的，點選空格的 ＋ 就能新增課程。</div>`}
+        </section>
+      </div>
+      <aside class="dashboard-aside">${weatherPanel()}
+        <section class="panel horoscope-card"><div class="section-heading"><div><span class="eyebrow">TODAY · ${escapeHtml(formatShortDate(date))}</span><h2>今日星座運勢</h2></div><span class="daily-icon">✧</span></div>${horoscope ? `<span class="zodiac-pill">${escapeHtml(horoscope.sign)}</span><p class="daily-copy">${escapeHtml(horoscope.text)}</p><div class="source-line">資料來源：${escapeHtml(horoscope.source)}</div>` : `<p class="muted-copy">選擇星座，看看今天給你的提醒。</p><button class="text-button" data-route="settings">設定星座 <span aria-hidden="true">→</span></button>`}</section>
+      </aside>
+    </div>
+    <div class="dashboard-secondary"><section class="panel quote-card"><span class="eyebrow">今日一句 · ${escapeHtml(formatShortDate(quote.date))}</span><blockquote>${escapeHtml(quote.text)}</blockquote><div class="quote-attribution"><span>${escapeHtml(quote.author)}</span></div><div class="source-line">${escapeHtml(quote.rightsNote)}</div></section>
+      <section class="panel countdown-panel"><div class="section-heading"><div><span class="eyebrow">COMING UP</span><h2>重要日子</h2></div><button class="icon-button" data-action="new-countdown" aria-label="新增事件倒數" type="button">＋</button></div>${countdowns.length ? `<div class="countdown-mini-list">${countdowns.map((item) => `<div class="countdown-mini"><div class="countdown-date-badge"><span>${formatShortDate(item.eventDate).split("/")[0]}</span><strong>${formatShortDate(item.eventDate).split("/")[1]}</strong></div><div class="countdown-mini-copy"><strong>${escapeHtml(item.titleSnapshot)}</strong><span>${escapeHtml(countdownLabel(item.eventDate, date))}</span></div></div>`).join("")}</div>` : `<div class="compact-empty">還沒有加入倒數的日子。</div>`}<button class="text-button countdown-all" data-route="countdowns">查看所有倒數 <span aria-hidden="true">→</span></button></section></div>
+    <div class="privacy-note"><span>◈</span><p>資料儲存在目前瀏覽器的示範空間，沒有連接 Firebase。</p></div>
+    <div class="footer-note">DAYLINE <span>·</span> 給每個日常一點從容</div>
+  </div>`;
+}
+
+function renderCourses() {
+  const courses = [...state.data.courses].sort((a, b) => a.weekday - b.weekday || a.startTime.localeCompare(b.startTime));
+  return `<div class="page-content"><div class="page-heading-row"><div><span class="eyebrow">WEEKLY RHYTHM</span><h1>課程管理</h1><p>整理每週固定課表，讓下一堂課一目瞭然。</p></div><button class="button button-primary" data-action="new-course"><span class="plus">＋</span>新增課程</button></div><section class="panel management-panel"><div class="list-toolbar"><div><strong>每週課程</strong><span class="toolbar-subtitle">${courses.length} 堂課</span></div><span class="weeknote">時間以 24 小時制呈現</span></div>${courses.length ? `<div class="course-table">${courses.map((course) => {
+    const count = state.data.courseItems.filter((item) => item.courseId === course.id).length;
+    return `<article class="course-list-row"><span class="weekday-badge">${escapeHtml(weekLabel(course.weekday).replace("星期", "週"))}</span><div class="course-list-time">${escapeHtml(course.startTime)}<span>–</span>${escapeHtml(course.endTime)}</div><div class="course-list-copy"><strong>${escapeHtml(course.title)}</strong><span>${escapeHtml(course.location)}${course.instructor ? ` <i class="sub-dot">·</i> ${escapeHtml(course.instructor)}` : ""}</span></div><span class="course-item-count">${count} 項</span><div class="row-actions"><button class="icon-button" data-action="edit-course" data-id="${escapeHtml(course.id)}" aria-label="編輯${escapeHtml(course.title)}" type="button">✎</button><button class="icon-button danger-icon" data-action="delete-course" data-id="${escapeHtml(course.id)}" aria-label="刪除${escapeHtml(course.title)}" type="button">×</button></div></article>`;
+  }).join("")}</div>` : `<div class="empty-state empty-state-large"><span class="empty-icon">▦</span><h3>開始建立你的課表</h3><p>加入每週固定課程，首頁會自動整理今天的上課時間。</p><button class="button button-primary" data-action="new-course">新增第一堂課</button></div>`}</section><div class="info-banner"><span>i</span><p>時間重疊的課程仍可儲存，系統會在新增或編輯時提醒你確認。</p></div></div>`;
+}
+
+function renderTasks() {
+  const items = tasksByCourse(state.data.courseItems, state.data.courses);
+  const groups = state.data.courses.slice().sort((a, b) => a.weekday - b.weekday || a.startTime.localeCompare(b.startTime)).map((course) => ({ course, items: items.filter((item) => item.courseId === course.id) })).filter((group) => group.items.length);
+  return `<div class="page-content"><div class="page-heading-row"><div><span class="eyebrow">COURSEWORK</span><h1>課程事項</h1><p>作業、考試與待辦集中整理，依截止日期排列。</p></div><button class="button button-primary" data-action="new-item"><span class="plus">＋</span>新增事項</button></div><div class="task-filter-strip"><span class="filter-pill"><i class="filter-dot dot-assignment"></i>作業</span><span class="filter-pill"><i class="filter-dot dot-exam"></i>考試</span><span class="filter-pill"><i class="filter-dot dot-todo"></i>待辦</span><span class="filter-total">${items.length} 項事項 · ${items.filter((item) => !item.completed).length} 項未完成</span></div>${groups.length ? `<div class="task-groups">${groups.map(({ course, items: courseItems }) => `<section class="panel task-group"><div class="task-group-heading"><span class="class-color"></span><div><h2>${escapeHtml(course.title)}</h2><p>${escapeHtml(weekLabel(course.weekday))} · ${escapeHtml(course.location)}</p></div><button class="text-button" data-action="new-item" data-course-id="${escapeHtml(course.id)}">＋ 新增事項</button></div><div class="task-list">${courseItems.map((item) => taskRow(item, course)).join("")}</div></section>`).join("")}</div>` : `<section class="panel empty-state empty-state-large"><span class="empty-icon">✓</span><h3>${state.data.courses.length ? "還沒有課程事項" : "先新增一門課程"}</h3><p>${state.data.courses.length ? "把作業、考試或待辦加進來，就能一起追蹤截止日。" : "課程事項需要先關聯一門課程。"}</p>${state.data.courses.length ? `<button class="button button-primary" data-action="new-item">新增第一項事項</button>` : `<button class="button button-primary" data-route="courses">前往課程管理</button>`}</section>`}</div>`;
+}
+
+function renderCountdowns() {
+  const countdowns = [...state.data.countdowns].sort((a, b) => a.eventDate.localeCompare(b.eventDate));
+  return `<div class="page-content"><div class="page-heading-row"><div><span class="eyebrow">MILESTONES</span><h1>事件倒數</h1><p>把重要日期放在眼前，倒數也可以是前進的節奏。</p></div><button class="button button-primary" data-action="new-countdown"><span class="plus">＋</span>新增自訂事件</button></div>${countdowns.length ? `<div class="countdown-grid">${countdowns.map((item) => `<article class="panel countdown-card"><div class="countdown-card-top"><span class="countdown-source ${item.sourceType === "custom" ? "source-custom" : "source-course"}">${item.sourceType === "custom" ? "自訂事件" : "課程事項"}</span><div class="row-actions">${item.sourceType === "custom" ? `<button class="icon-button" data-action="edit-countdown" data-id="${escapeHtml(item.id)}" aria-label="編輯${escapeHtml(item.titleSnapshot)}" type="button">✎</button><button class="icon-button danger-icon" data-action="delete-countdown" data-id="${escapeHtml(item.id)}" aria-label="刪除${escapeHtml(item.titleSnapshot)}" type="button">×</button>` : `<button class="icon-button" data-action="remove-item-countdown" data-id="${escapeHtml(item.sourceItemId)}" aria-label="移出倒數" title="移出倒數" type="button">×</button>`}</div></div><div class="countdown-number">${escapeHtml(countdownLabel(item.eventDate, today()))}</div><h2>${escapeHtml(item.titleSnapshot)}</h2><div class="countdown-card-date"><span class="calendar-icon">▣</span>${escapeHtml(formatDate(item.eventDate, { year: "numeric", month: "long", day: "numeric", weekday: "long" }))}</div></article>`).join("")}</div>` : `<section class="panel empty-state empty-state-large"><span class="empty-icon">◷</span><h3>重要日子，值得記下來</h3><p>建立自訂事件，或從課程事項加入倒數。</p><button class="button button-primary" data-action="new-countdown">新增自訂事件</button></section>`}<div class="info-banner"><span>i</span><p>課程事項倒數會跟著事項名稱與截止日更新；移出倒數不會刪除原事項。</p></div></div>`;
+}
+
+function renderSettings() {
+  const profile = state.data.profile;
+  return `<div class="page-content settings-content"><div class="page-heading-row"><div><span class="eyebrow">PREFERENCES</span><h1>設定</h1><p>管理你的個人資料、天氣城市與每日內容偏好。</p></div></div><section class="panel settings-account"><div class="settings-avatar">${escapeHtml(state.user.initials)}</div><div><span class="eyebrow">目前登入帳號</span><h2>${escapeHtml(state.user.displayName)}</h2><p>${escapeHtml(state.user.email)}</p></div><span class="mock-badge"><i></i>示範帳號</span></section><form id="settings-form" class="settings-form">
+      <section class="panel settings-section"><div class="settings-section-title"><div class="settings-section-icon icon-weather">☼</div><div><h2>天氣城市</h2><p>選擇台灣城市，顯示當地今日天氣。</p></div></div><div class="field-block"><label class="field-label" for="weather-city">搜尋並選擇城市</label><input class="input" id="weather-city" name="city" list="city-options" placeholder="輸入城市名稱，例如：台北市" value="${escapeHtml(profile.weatherLocation?.label || "")}" autocomplete="off" required /><datalist id="city-options">${TAIWAN_CITIES.map((city) => `<option value="${escapeHtml(city.label)}"></option>`).join("")}</datalist><span class="field-hint">天氣使用前端模擬資料，不會呼叫外部服務。</span></div></section>
+      <section class="panel settings-section"><div class="settings-section-title"><div class="settings-section-icon icon-zodiac">✧</div><div><h2>星座運勢</h2><p>選填；未設定時，首頁會提供設定入口。</p></div></div><div class="field-block"><label class="field-label" for="zodiac-sign">你的星座</label><select class="input" id="zodiac-sign" name="zodiac"><option value="">略過，不設定星座</option>${ZODIAC_SIGNS.map((sign) => `<option value="${escapeHtml(sign)}" ${profile.zodiacSign === sign ? "selected" : ""}>${escapeHtml(sign)}</option>`).join("")}</select><span class="field-hint">運勢是依台灣日期顯示的示範內容。</span></div></section>
+      <section class="panel settings-section settings-about"><div><span class="eyebrow">ABOUT DAYLINE</span><h2>讓日常井然有序</h2><p>目前為前端展示階段，所有資料透過模擬服務保存在這個瀏覽器。</p></div><div class="about-stamp">d.</div></section>
+      <div class="settings-actions"><button class="button button-secondary" type="button" data-action="logout">登出示範帳號</button><button class="button button-primary" type="submit">儲存設定 <span aria-hidden="true">→</span></button></div>
+    </form></div>`;
+}
+
+function openDialog(title, content, submitLabel = "儲存") {
+  lastFocusedElement = document.activeElement;
+  dialogRoot.innerHTML = `<div class="dialog-backdrop"><section class="dialog" role="dialog" aria-modal="true" aria-labelledby="dialog-title"><div class="dialog-heading"><div><span class="eyebrow">DAYLINE</span><h2 id="dialog-title">${escapeHtml(title)}</h2></div><button type="button" class="icon-button dialog-close" data-action="close-dialog" aria-label="關閉">×</button></div><form id="dialog-form" novalidate>${content}<div class="form-error" id="dialog-error" role="alert" hidden></div><div class="dialog-actions"><button class="button button-quiet" type="button" data-action="close-dialog">取消</button><button class="button button-primary" type="submit">${escapeHtml(submitLabel)} <span aria-hidden="true">→</span></button></div></form></section></div>`;
+  dialogRoot.querySelector(".dialog-backdrop").addEventListener("click", (event) => { if (event.target === event.currentTarget) closeDialog(); });
+  dialogRoot.querySelector("#dialog-form").addEventListener("submit", (event) => event.preventDefault());
+  dialogRoot.querySelector("#dialog-form").addEventListener("input", () => dialogError(""));
+  dialogRoot.querySelector("#dialog-form").addEventListener("change", updateOverlapHint);
+  dialogRoot.querySelector(".dialog").addEventListener("keydown", (event) => {
+    if (event.key !== "Tab") return;
+    const focusable = [...dialogRoot.querySelectorAll("button:not([disabled]), input:not([disabled]), select:not([disabled])")];
+    if (event.shiftKey && document.activeElement === focusable[0]) { event.preventDefault(); focusable.at(-1).focus(); }
+    else if (!event.shiftKey && document.activeElement === focusable.at(-1)) { event.preventDefault(); focusable[0].focus(); }
+  });
+  dialogRoot.querySelector(".dialog-close").focus();
+}
+
+function closeDialog() {
+  dialogRoot.innerHTML = "";
+  lastFocusedElement?.focus?.({ preventScroll: true });
+}
+
+function dialogError(message) {
+  const error = dialogRoot.querySelector("#dialog-error");
+  if (!error) return;
+  error.textContent = message;
+  error.hidden = !message;
+}
+
+function courseForm(course = null, preferredWeekday = null) {
+  const source = course || {};
+  const weekday = source.weekday || preferredWeekday || todayWeekday();
+  openDialog(course ? "編輯課程" : "新增每週課程", `<div class="form-grid">
+    <label class="field-block field-full"><span class="field-label">課程名稱 <b>*</b></span><input class="input" name="title" maxlength="60" required value="${escapeHtml(source.title || "")}" placeholder="例如：服務設計" /></label>
+    <label class="field-block"><span class="field-label">星期 <b>*</b></span><select class="input" name="weekday" required>${[1, 2, 3, 4, 5, 6, 7].map((day) => `<option value="${day}" ${Number(weekday) === day ? "selected" : ""}>${weekLabel(day)}</option>`).join("")}</select></label>
+    <label class="field-block"><span class="field-label">教室 <b>*</b></span><input class="input" name="location" maxlength="60" required value="${escapeHtml(source.location || "")}" placeholder="例如：設計大樓 302" /></label>
+    <label class="field-block"><span class="field-label">開始時間 <b>*</b></span><input class="input" name="startTime" type="time" required value="${escapeHtml(source.startTime || "09:00")}" /></label>
+    <label class="field-block"><span class="field-label">結束時間 <b>*</b></span><input class="input" name="endTime" type="time" required value="${escapeHtml(source.endTime || "10:00")}" /></label>
+    <label class="field-block field-full"><span class="field-label">授課教師 <span class="optional-label">選填</span></span><input class="input" name="instructor" maxlength="50" value="${escapeHtml(source.instructor || "")}" placeholder="教師姓名" /></label>
+    <div class="field-full overlap-note" id="overlap-note" hidden></div>
+  </div>`, course ? "儲存課程" : "建立課程");
+  const form = dialogRoot.querySelector("#dialog-form");
+  form.dataset.kind = "course";
+  if (course) form.dataset.id = course.id;
+  updateOverlapHint();
+}
+
+function updateOverlapHint() {
+  const form = dialogRoot.querySelector('#dialog-form[data-kind="course"]');
+  if (!form) return;
+  const weekday = Number(form.elements.weekday.value);
+  const start = form.elements.startTime.value;
+  const end = form.elements.endTime.value;
+  const collision = state.data.courses.find((course) => course.id !== form.dataset.id && course.weekday === weekday && start && end && start < course.endTime && end > course.startTime);
+  const note = dialogRoot.querySelector("#overlap-note");
+  if (collision) {
+    note.innerHTML = `<span>!</span> ${escapeHtml(weekLabel(weekday))} ${escapeHtml(collision.title)}（${escapeHtml(collision.startTime)}–${escapeHtml(collision.endTime)}）與此時段重疊；仍可儲存。`;
+    note.hidden = false;
+  } else note.hidden = true;
+}
+
+function itemForm(item = null, preferredCourseId = "") {
+  if (!state.data.courses.length) { showToast("請先建立一門課程，再新增課程事項。", "error"); navigate("courses"); return; }
+  const source = item || {};
+  const selectedCourse = source.courseId || preferredCourseId || state.data.courses[0].id;
+  openDialog(item ? "編輯課程事項" : "新增課程事項", `<div class="form-grid">
+    <label class="field-block field-full"><span class="field-label">事項名稱 <b>*</b></span><input class="input" name="title" maxlength="80" required value="${escapeHtml(source.title || "")}" placeholder="例如：閱讀心得初稿" /></label>
+    <label class="field-block"><span class="field-label">所屬課程 <b>*</b></span><select class="input" name="courseId" required>${state.data.courses.slice().sort((a, b) => a.weekday - b.weekday || a.startTime.localeCompare(b.startTime)).map((course) => `<option value="${escapeHtml(course.id)}" ${course.id === selectedCourse ? "selected" : ""}>${escapeHtml(weekLabel(course.weekday))} · ${escapeHtml(course.title)}</option>`).join("")}</select></label>
+    <label class="field-block"><span class="field-label">事項類型 <b>*</b></span><select class="input" name="type" required>${Object.entries(taskTypeLabels).map(([value, label]) => `<option value="${value}" ${source.type === value ? "selected" : ""}>${label}</option>`).join("")}</select></label>
+    <label class="field-block"><span class="field-label">截止日期 <b>*</b></span><input class="input" name="dueDate" type="date" required value="${escapeHtml(source.dueDate || addDays(today(), 7))}" /></label>
+    <label class="field-block"><span class="field-label">完成狀態</span><select class="input" name="completed"><option value="false" ${!source.completed ? "selected" : ""}>未完成</option><option value="true" ${source.completed ? "selected" : ""}>已完成</option></select></label>
+  </div>`, item ? "儲存事項" : "建立事項");
+  const form = dialogRoot.querySelector("#dialog-form");
+  form.dataset.kind = "item";
+  if (item) form.dataset.id = item.id;
+}
+
+function countdownForm(countdown = null) {
+  const source = countdown || {};
+  openDialog(countdown ? "編輯自訂事件" : "新增自訂事件", `<div class="form-grid"><label class="field-block field-full"><span class="field-label">事件名稱 <b>*</b></span><input class="input" name="title" maxlength="80" required value="${escapeHtml(source.titleSnapshot || "")}" placeholder="例如：期末成果發表" /></label><label class="field-block field-full"><span class="field-label">事件日期 <b>*</b></span><input class="input" name="eventDate" type="date" required value="${escapeHtml(source.eventDate || addDays(today(), 14))}" /></label><div class="field-hint field-full">過去的日期也會保留，並顯示已過天數。</div></div>`, countdown ? "儲存事件" : "建立倒數");
+  const form = dialogRoot.querySelector("#dialog-form");
+  form.dataset.kind = "countdown";
+  if (countdown) form.dataset.id = countdown.id;
+}
+
+function saveDialogForm(form) {
+  const data = new FormData(form);
+  if (!form.reportValidity()) return;
+  try {
+    if (form.dataset.kind === "course") {
+      const course = { id: form.dataset.id || undefined, title: data.get("title").trim(), weekday: Number(data.get("weekday")), startTime: data.get("startTime"), endTime: data.get("endTime"), location: data.get("location").trim(), instructor: data.get("instructor").trim() || "" };
+      if (course.endTime <= course.startTime) { dialogError("結束時間必須晚於開始時間。"); return; }
+      mockRepository.saveCourse(state.user.id, course);
+      closeDialog(); refreshData(); render(); showToast(form.dataset.id ? "課程已更新。" : "課程已建立。");
+    } else if (form.dataset.kind === "item") {
+      const item = { id: form.dataset.id || undefined, title: data.get("title").trim(), courseId: data.get("courseId"), type: data.get("type"), dueDate: data.get("dueDate"), completed: data.get("completed") === "true" };
+      if (!item.title || !item.dueDate) { dialogError("請填寫事項名稱與截止日期。"); return; }
+      mockRepository.saveItem(state.user.id, item);
+      closeDialog(); refreshData(); render(); showToast(form.dataset.id ? "課程事項已更新。" : "課程事項已建立。");
+    } else if (form.dataset.kind === "countdown") {
+      const countdown = { id: form.dataset.id || undefined, sourceType: "custom", sourceItemId: null, titleSnapshot: data.get("title").trim(), eventDate: data.get("eventDate") };
+      if (!countdown.titleSnapshot || !countdown.eventDate) { dialogError("請填寫事件名稱與日期。"); return; }
+      mockRepository.saveCustomCountdown(state.user.id, countdown);
+      closeDialog(); refreshData(); render(); showToast(form.dataset.id ? "自訂事件已更新。" : "已加入事件倒數。");
+    }
+  } catch (error) { dialogError(error.message || "儲存失敗，請確認資料後重試。"); }
+}
+
+async function refreshWeather() {
+  const location = state.data?.profile.weatherLocation;
+  state.weatherLoading = true;
+  state.weatherError = "";
+  if (state.route === "home") render();
+  try {
+    state.weather = await getMockWeather(location);
+    state.weatherError = "";
+  } catch (error) {
+    state.weather = null;
+    state.weatherError = error.message || "天氣資料暫時無法更新。";
+  } finally {
+    state.weatherLoading = false;
+    if (state.route === "home") render();
+  }
+}
+
+async function handleClick(event) {
+  const routeButton = event.target.closest("[data-route]");
+  if (routeButton) { event.preventDefault(); navigate(routeButton.dataset.route); return; }
+  const button = event.target.closest("[data-action]");
+  if (!button) return;
+  const { action, id } = button.dataset;
+  if (action === "close-dialog") { closeDialog(); return; }
+  if (action === "logout") { stopSession(); return; }
+  if (action === "new-course") { courseForm(null, button.dataset.weekday ? Number(button.dataset.weekday) : null); return; }
+  if (action === "select-schedule-day") { state.mobileScheduleDay = Number(button.dataset.weekday); render(); return; }
+  if (action === "edit-course") { courseForm(state.data.courses.find((course) => course.id === id)); return; }
+  if (action === "delete-course") {
+    const course = state.data.courses.find((item) => item.id === id);
+    if (!course) return;
+    const count = state.data.courseItems.filter((item) => item.courseId === id).length;
+    const relatedCountdowns = state.data.countdowns.filter((item) => item.sourceType === "courseItem" && state.data.courseItems.some((task) => task.courseId === id && task.id === item.sourceItemId)).length;
+    if (window.confirm(`確定刪除「${course.title}」？\n同時會刪除 ${count} 項課程事項及 ${relatedCountdowns} 項相關倒數。`)) {
+      mockRepository.deleteCourse(state.user.id, id); refreshData(); render(); showToast("課程及其相關資料已刪除。");
+    }
+    return;
+  }
+  if (action === "new-item") { itemForm(null, button.dataset.courseId || ""); return; }
+  if (action === "edit-item") { itemForm(state.data.courseItems.find((item) => item.id === id)); return; }
+  if (action === "toggle-item") {
+    const completed = mockRepository.toggleItem(state.user.id, id); refreshData(); render(); showToast(completed ? "已標記完成。" : "已標記未完成。"); return;
+  }
+  if (action === "delete-item") {
+    const item = state.data.courseItems.find((record) => record.id === id);
+    if (item && window.confirm(`確定刪除「${item.title}」？如果有相關倒數，也會一起移除。`)) { mockRepository.deleteItem(state.user.id, id); refreshData(); render(); showToast("課程事項已刪除。"); }
+    return;
+  }
+  if (action === "add-item-countdown") {
+    if (mockRepository.addItemCountdown(state.user.id, id)) showToast("已加入事件倒數。");
+    else showToast("這項事項已在倒數清單中。", "error");
+    refreshData(); render(); return;
+  }
+  if (action === "remove-item-countdown") { mockRepository.removeItemCountdown(state.user.id, id); refreshData(); render(); showToast("已移出倒數，課程事項仍保留。"); return; }
+  if (action === "new-countdown") { countdownForm(); return; }
+  if (action === "edit-countdown") { countdownForm(state.data.countdowns.find((item) => item.id === id)); return; }
+  if (action === "delete-countdown") {
+    const item = state.data.countdowns.find((record) => record.id === id);
+    if (item && window.confirm(`確定刪除自訂事件「${item.titleSnapshot}」？`)) { mockRepository.deleteCustomCountdown(state.user.id, id); refreshData(); render(); showToast("自訂事件已刪除。"); }
+    return;
+  }
+  if (action === "weather-refresh") { refreshWeather(); return; }
+}
+
+appShell.addEventListener("click", handleClick);
+viewRoot.addEventListener("submit", (event) => {
+  if (event.target.id !== "settings-form") return;
+  event.preventDefault();
+  const data = new FormData(event.target);
+  const city = TAIWAN_CITIES.find((item) => item.label === data.get("city").trim());
+  if (!city) {
+    showToast("請從清單選擇一個台灣城市。", "error");
+    document.querySelector("#weather-city")?.focus();
+    return;
+  }
+  mockRepository.saveProfile(state.user.id, { weatherLocation: { ...city }, zodiacSign: data.get("zodiac") || null, timeZone: "Asia/Taipei" });
+  refreshData();
+  showToast("個人設定已儲存。");
+  navigate("home");
+  refreshWeather();
+});
+
+dialogRoot.addEventListener("submit", (event) => {
+  if (event.target.id === "dialog-form") saveDialogForm(event.target);
+});
+document.addEventListener("keydown", (event) => {
+  if (event.key === "Escape" && dialogRoot.querySelector(".dialog")) closeDialog();
+});
+
+const current = mockAuth.currentUser();
+if (current) startSession(current);
+else loginView.hidden = false;
+
