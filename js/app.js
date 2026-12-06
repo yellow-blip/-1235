@@ -1,7 +1,7 @@
-import { addDays, countdownLabel, currentTimeLabel, dateWeekday, dayDifference, dueLabel, formatDate, formatShortDate, taipeiDate, todayWeekday, weekLabel } from "./date-utils.js?v=20261206renderfix";
-import { getDailyHoroscope, getDailyQuote, getMockWeather, mockAuth, TAIWAN_CITIES, ZODIAC_SIGNS } from "./mock-services.js?v=20261206renderfix";
-import { getWeekCourses, mockRepository, tasksByCourse } from "./mock-repository.js?v=20261206renderfix";
-import { buildWeekTable, PERIODS, periodEnd, periodForEnd, periodForStart, periodStart } from "./timetable-utils.js?v=20261206renderfix";
+import { addDays, countdownLabel, currentTimeLabel, dateWeekday, dayDifference, dueLabel, formatDate, formatShortDate, taipeiDate, todayWeekday, weekLabel } from "./date-utils.js?v=20261206dashboardfix";
+import { getDailyHoroscope, getDailyQuote, getMockWeather, mockAuth, TAIWAN_CITIES, ZODIAC_SIGNS } from "./mock-services.js?v=20261206dashboardfix";
+import { getWeekCourses, mockRepository, tasksByCourse } from "./mock-repository.js?v=20261206dashboardfix";
+import { buildWeekTable, PERIODS, periodEnd, periodForEnd, periodForStart, periodStart } from "./timetable-utils.js?v=20261206dashboardfix";
 
 const loginView = document.querySelector("#login-view");
 const appShell = document.querySelector("#app-shell");
@@ -102,13 +102,17 @@ function weatherPanel() {
   if (state.weatherLoading && !state.weather) return `<section class="panel weather-panel"><div class="loading-line"><span class="loading-spinner"></span>正在整理示範天氣資料…</div></section>`;
   if (state.weatherError || !state.weather) return `<section class="panel weather-panel"><div class="panel-heading"><h2>${escapeHtml(location.label)}天氣</h2><button class="icon-button refresh-button" type="button" data-action="weather-refresh" aria-label="重新載入天氣">↻</button></div><div class="notice notice-warning"><span>!</span><p>${escapeHtml(state.weatherError || "尚無天氣資料。")}</p></div></section>`;
   const weather = state.weather;
-  const hour = Number(currentTimeLabel().slice(0, 2));
-  const icon = weather.condition.includes("晴") ? "☀" : weather.condition.includes("雨") ? "🌧" : "☁";
+  const condition = typeof weather.condition === "string" ? weather.condition : "多雲時晴";
+  const currentTemperature = Number.isFinite(Number(weather.currentTemperature)) ? Number(weather.currentTemperature) : 0;
+  const hourlyRain = Array.isArray(weather.hourlyRain) ? weather.hourlyRain : Array(24).fill(0);
+  const hourlyTemperature = Array.isArray(weather.hourlyTemperature) ? weather.hourlyTemperature : Array(24).fill(currentTemperature);
+  const hour = Math.min(23, Number(currentTimeLabel().slice(0, 2)));
+  const icon = condition.includes("晴") ? "☀" : condition.includes("雨") ? "🌧" : "☁";
   return `<section class="panel weather-panel ${state.weatherExpanded ? "is-expanded" : ""}">
     <div class="panel-heading"><button class="weather-title-toggle" type="button" data-action="weather-toggle" aria-expanded="${state.weatherExpanded}"><span class="eyebrow">${escapeHtml(weather.location)} · 即時天氣</span><span class="weather-expand-hint">${state.weatherExpanded ? "收合 −" : "展開＋"}</span></button><button class="icon-button refresh-button" type="button" data-action="weather-refresh" aria-label="重新載入天氣">↻</button></div>
-    <button class="weather-summary" type="button" data-action="weather-toggle" aria-expanded="${state.weatherExpanded}" aria-label="${state.weatherExpanded ? "收合" : "展開"}天氣詳細資訊"><div class="weather-now"><div><div class="temperature">${weather.currentTemperature}<span>°</span></div><p class="weather-condition">${escapeHtml(weather.condition)}</p></div><div class="weather-sun" aria-hidden="true">${icon}</div></div><div class="weather-range"><span>降雨機率 <strong>${weather.hourlyRain[hour]}%</strong></span><span>目前溫度 <strong>${weather.currentTemperature}°</strong></span></div></button>
+    <button class="weather-summary" type="button" data-action="weather-toggle" aria-expanded="${state.weatherExpanded}" aria-label="${state.weatherExpanded ? "收合" : "展開"}天氣詳細資訊"><div class="weather-now"><div><div class="temperature">${currentTemperature}<span>°</span></div><p class="weather-condition">${escapeHtml(condition)}</p></div><div class="weather-sun" aria-hidden="true">${icon}</div></div><div class="weather-range"><span>降雨機率 <strong>${hourlyRain[hour] ?? 0}%</strong></span><span>目前溫度 <strong>${currentTemperature}°</strong></span></div></button>
     <div class="weather-meta"><span>最近更新 ${escapeHtml(weather.updatedAt)}</span><button class="weather-reload" type="button" data-action="weather-refresh">重新載入 ↻</button></div>
-    <div class="weather-details" ${state.weatherExpanded ? "" : "hidden"}><div class="hourly-heading"><strong>今日逐時天氣</strong><span>降雨機率 · 溫度</span></div><div class="hourly-scroll" tabindex="0" aria-label="今日 24 小時逐時降雨機率與溫度"><div class="hourly-list">${weather.hourlyRain.map((chance, index) => `<div class="hour-cell"><span>${String(index).padStart(2, "0")}</span><div class="rain-track"><i style="height:${Math.max(4, chance)}%"></i></div><strong>${chance}%</strong><small>${weather.hourlyTemperature[index]}°</small></div>`).join("")}</div></div><div class="weather-range"><span>今日最高 <strong>${weather.high}°</strong></span><span>今日最低 <strong>${weather.low}°</strong></span></div></div>
+    <div class="weather-details" ${state.weatherExpanded ? "" : "hidden"}><div class="hourly-heading"><strong>今日逐時天氣</strong><span>降雨機率 · 溫度</span></div><div class="hourly-scroll" tabindex="0" aria-label="今日 24 小時逐時降雨機率與溫度"><div class="hourly-list">${hourlyRain.map((chance, index) => `<div class="hour-cell"><span>${String(index).padStart(2, "0")}</span><div class="rain-track"><i style="height:${Math.max(4, chance)}%"></i></div><strong>${chance}%</strong><small>${hourlyTemperature[index] ?? currentTemperature}°</small></div>`).join("")}</div></div><div class="weather-range"><span>今日最高 <strong>${weather.high ?? currentTemperature}°</strong></span><span>今日最低 <strong>${weather.low ?? currentTemperature}°</strong></span></div></div>
   </section>`;
 }
 

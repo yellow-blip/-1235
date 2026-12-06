@@ -41,7 +41,8 @@ export async function getMockWeather(location, now = new Date()) {
   await new Promise((resolve) => setTimeout(resolve, 280));
   if (!location) throw new Error("請先在設定中選擇天氣城市。");
   const date = taipeiDate(now);
-  const seed = [...location.label].reduce((sum, char) => sum + char.charCodeAt(0), date.split("").reduce((sum, n) => sum + Number(n), 0));
+  const dateSeed = date.replace(/\D/g, "").split("").reduce((sum, digit) => sum + Number(digit), 0);
+  const seed = [...location.label].reduce((sum, char) => sum + char.charCodeAt(0), dateSeed);
   const currentTemperature = 21 + (seed % 9);
   const hourlyRain = Array.from({ length: 24 }, (_, hour) => {
     const wave = Math.abs(Math.sin((hour + seed % 7) * 0.58));
