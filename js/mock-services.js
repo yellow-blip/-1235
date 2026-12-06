@@ -54,6 +54,7 @@ export async function getMockWeather(location, now = new Date()) {
     high: currentTemperature + 4,
     low: currentTemperature - 5,
     hourlyRain,
+    hourlyTemperature: hourlyRain.map((_, hour) => Math.round(currentTemperature + Math.sin((hour - 14) * Math.PI / 12) * 3)),
     updatedAt: `${date} ${currentTimeLabel(now)}`,
     source: "模擬天氣資料 · Open-Meteo 欄位示意",
   };

@@ -10,7 +10,7 @@ const dialogRoot = document.querySelector("#dialog-root");
 const toastRegion = document.querySelector("#toast-region");
 const routeTitles = { home: "今日總覽", courses: "課程管理", tasks: "課程事項", countdowns: "事件倒數", settings: "設定" };
 const taskTypeLabels = { assignment: "作業", exam: "考試", todo: "待辦" };
-const state = { user: null, data: null, route: "home", weather: null, weatherLoading: false, weatherError: "" };
+const state = { user: null, data: null, route: "home", weather: null, weatherLoading: false, weatherError: "", weatherExpanded: false };
 state.mobileScheduleDay = Math.min(5, todayWeekday());
 let lastFocusedElement = null;
 let toastTimer;
@@ -67,14 +67,9 @@ document.querySelector("#login-button").addEventListener("click", async (event) 
   } finally { button.disabled = false; }
 });
 
-document.querySelector("#avatar-button").addEventListener("click", () => navigate("settings"));
-
 function render() {
   if (!state.user || !state.data) return;
   const { displayName, initials } = state.user;
-  document.querySelector("#page-title").textContent = routeTitles[state.route];
-  document.querySelector("#today-chip").textContent = formatDate(today());
-  document.querySelector("#avatar-button").textContent = initials;
   document.querySelector("#user-mini").innerHTML = `<div class="user-avatar">${escapeHtml(initials)}</div><div class="user-mini-copy"><strong>${escapeHtml(displayName)}</strong><span>示範帳號</span></div><button class="icon-button user-logout" type="button" data-action="logout" aria-label="登出">↗</button>`;
   document.querySelectorAll("[data-route]").forEach((button) => {
     button.classList.toggle("active", button.dataset.route === state.route);
@@ -94,23 +89,17 @@ function navigate(route) {
 
 function weatherPanel() {
   const location = state.data.profile.weatherLocation;
-  if (!location) return `<section class="panel weather-panel weather-empty"><div class="panel-heading"><div><span class="eyebrow">LOCAL FORECAST</span><h2>今日天氣</h2></div><span class="weather-icon">☼</span></div><p class="muted-copy">選擇所在城市，查看今日天氣與逐時降雨。</p><button class="button button-secondary button-small" data-route="settings">設定天氣城市 <span aria-hidden="true">→</span></button></section>`;
-  if (state.weatherLoading) return `<section class="panel weather-panel"><div class="panel-heading"><div><span class="eyebrow">LOCAL FORECAST</span><h2>${escapeHtml(location.label)}天氣</h2></div><span class="weather-icon">☼</span></div><div class="loading-line"><span class="loading-spinner"></span>正在整理示範天氣資料…</div></section>`;
-  if (state.weatherError || !state.weather) return `<section class="panel weather-panel"><div class="panel-heading"><div><span class="eyebrow">LOCAL FORECAST</span><h2>${escapeHtml(location.label)}天氣</h2></div><span class="weather-icon">☼</span></div><div class="notice notice-warning"><span>!</span><p>${escapeHtml(state.weatherError || "尚無天氣資料。")}</p></div><button class="button button-secondary button-small" data-action="weather-refresh">重新載入天氣</button></section>`;
+  if (!location) return `<section class="panel weather-panel weather-empty"><div class="panel-heading"><div><span class="eyebrow">LOCAL FORECAST</span><h2>今日天氣</h2></div><span class="weather-icon">☼</span></div><p class="muted-copy">選擇所在城市，查看今日天氣與逐時預報。</p><button class="button button-secondary button-small" data-route="settings">設定天氣城市 <span aria-hidden="true">→</span></button></section>`;
+  if (state.weatherLoading && !state.weather) return `<section class="panel weather-panel"><div class="loading-line"><span class="loading-spinner"></span>正在整理示範天氣資料…</div></section>`;
+  if (state.weatherError || !state.weather) return `<section class="panel weather-panel"><div class="panel-heading"><h2>${escapeHtml(location.label)}天氣</h2><button class="icon-button refresh-button" type="button" data-action="weather-refresh" aria-label="重新載入天氣">↻</button></div><div class="notice notice-warning"><span>!</span><p>${escapeHtml(state.weatherError || "尚無天氣資料。")}</p></div></section>`;
   const weather = state.weather;
-  const rain = Math.max(...weather.hourlyRain);
-  const suggestions = [];
-  if (rain >= 50) suggestions.push("建議攜帶雨具");
-  if (weather.low <= 18) suggestions.push("建議加件外套");
-  if (weather.high >= 28) suggestions.push("建議選擇透氣衣物");
-  return `<section class="panel weather-panel">
-    <div class="panel-heading"><div><span class="eyebrow">LOCAL FORECAST</span><h2>${escapeHtml(weather.location)}天氣</h2></div><button class="icon-button refresh-button" type="button" data-action="weather-refresh" aria-label="更新天氣">↻</button></div>
-    <div class="weather-now"><div><div class="temperature">${weather.currentTemperature}<span>°</span></div><p class="weather-condition">${escapeHtml(weather.condition)}</p></div><div class="weather-sun" aria-hidden="true">☀</div></div>
-    <div class="weather-range"><span><i class="temp-dot temp-high"></i>最高 <strong>${weather.high}°</strong></span><span><i class="temp-dot temp-low"></i>最低 <strong>${weather.low}°</strong></span><span class="rain-peak">降雨最高 <strong>${rain}%</strong></span></div>
-    <div class="suggestions">${suggestions.length ? suggestions.map((text) => `<span class="suggestion-chip">${escapeHtml(text)}</span>`).join("") : `<span class="suggestion-chip suggestion-calm">今天適合輕鬆出門</span>`}</div>
-    <div class="hourly-heading"><strong>今日逐時降雨機率</strong><span>00–23 時</span></div>
-    <div class="hourly-scroll" tabindex="0" aria-label="今日 24 小時逐時降雨機率"><div class="hourly-list">${weather.hourlyRain.map((chance, hour) => `<div class="hour-cell"><span>${String(hour).padStart(2, "0")}</span><div class="rain-track"><i style="height:${Math.max(4, chance)}%"></i></div><strong>${chance}%</strong></div>`).join("")}</div></div>
-    <div class="weather-meta"><span>更新於 ${escapeHtml(weather.updatedAt)}</span><span>${escapeHtml(weather.source)}</span></div>
+  const hour = Number(currentTimeLabel().slice(0, 2));
+  const icon = weather.condition.includes("晴") ? "☀" : weather.condition.includes("雨") ? "🌧" : "☁";
+  return `<section class="panel weather-panel ${state.weatherExpanded ? "is-expanded" : ""}">
+    <div class="panel-heading"><button class="weather-title-toggle" type="button" data-action="weather-toggle" aria-expanded="${state.weatherExpanded}"><span class="eyebrow">${escapeHtml(weather.location)} · 即時天氣</span><span class="weather-expand-hint">${state.weatherExpanded ? "收合 −" : "展開＋"}</span></button><button class="icon-button refresh-button" type="button" data-action="weather-refresh" aria-label="重新載入天氣">↻</button></div>
+    <button class="weather-summary" type="button" data-action="weather-toggle" aria-expanded="${state.weatherExpanded}" aria-label="${state.weatherExpanded ? "收合" : "展開"}天氣詳細資訊"><div class="weather-now"><div><div class="temperature">${weather.currentTemperature}<span>°</span></div><p class="weather-condition">${escapeHtml(weather.condition)}</p></div><div class="weather-sun" aria-hidden="true">${icon}</div></div><div class="weather-range"><span>降雨機率 <strong>${weather.hourlyRain[hour]}%</strong></span><span>目前溫度 <strong>${weather.currentTemperature}°</strong></span></div></button>
+    <div class="weather-meta"><span>最近更新 ${escapeHtml(weather.updatedAt)}</span><button class="weather-reload" type="button" data-action="weather-refresh">重新載入 ↻</button></div>
+    <div class="weather-details" ${state.weatherExpanded ? "" : "hidden"}><div class="hourly-heading"><strong>今日逐時天氣</strong><span>降雨機率 · 溫度</span></div><div class="hourly-scroll" tabindex="0" aria-label="今日 24 小時逐時降雨機率與溫度"><div class="hourly-list">${weather.hourlyRain.map((chance, index) => `<div class="hour-cell"><span>${String(index).padStart(2, "0")}</span><div class="rain-track"><i style="height:${Math.max(4, chance)}%"></i></div><strong>${chance}%</strong><small>${weather.hourlyTemperature[index]}°</small></div>`).join("")}</div></div><div class="weather-range"><span>今日最高 <strong>${weather.high}°</strong></span><span>今日最低 <strong>${weather.low}°</strong></span></div></div>
   </section>`;
 }
 
@@ -130,14 +119,16 @@ function renderWeeklyTimetable(courses, items, date) {
     const isToday = dayDate === date;
     return `<th scope="col" data-weekday="${weekday}" class="${isToday ? "is-today" : ""}"><span>${escapeHtml(weekLabel(weekday))}</span><strong>${escapeHtml(formatShortDate(dayDate))}</strong>${isToday ? `<i>今天</i>` : ""}</th>`;
   }).join("");
-  const rows = table.rows.map(({ period, cells }) => `<tr><th scope="row"><span>第 ${String(period).padStart(2, "0")} 節</span></th>${cells.map(({ weekday, courses: slotCourses }) => {
+  const periodTimes = [["08:10", "09:00"], ["09:10", "10:00"], ["10:10", "11:00"], ["11:10", "12:00"], ["13:00", "13:50"], ["14:00", "14:50"], ["15:00", "15:50"], ["16:00", "16:50"], ["17:00", "17:50"], ["18:00", "18:50"]];
+  const renderPeriod = ({ period, cells }) => `<tr><th scope="row"><span>第 ${String(period).padStart(2, "0")} 節</span><small>${periodTimes[period - 1][0]}–${periodTimes[period - 1][1]}</small></th>${cells.map(({ weekday, courses: slotCourses }) => {
     if (!slotCourses.length) return `<td data-weekday="${weekday}" class="empty-slot"><button class="slot-add" data-action="new-course" data-weekday="${weekday}" type="button" aria-label="在${weekLabel(weekday)}第 ${period} 節新增課程">＋</button></td>`;
     return `<td data-weekday="${weekday}">${slotCourses.map((course) => {
       const related = items.filter((item) => item.courseId === course.id).sort((a, b) => a.dueDate.localeCompare(b.dueDate));
       const visibleItems = related.slice(0, 2);
       return `<article class="timetable-course"><div class="timetable-course-top"><span class="timetable-time">${escapeHtml(course.startTime)}–${escapeHtml(course.endTime)}</span><button class="icon-button timetable-edit" data-action="edit-course" data-id="${escapeHtml(course.id)}" type="button" aria-label="編輯${escapeHtml(course.title)}">✎</button></div><h3>${escapeHtml(course.title)}</h3><p class="timetable-room">${escapeHtml(course.location)}</p>${course.instructor ? `<p class="timetable-instructor">${escapeHtml(course.instructor)}</p>` : ""}${visibleItems.length ? `<div class="timetable-tasks">${visibleItems.map((item) => { const status = item.completed ? { label: "已完成", tone: "muted" } : dueLabel(item.dueDate, date); return `<div class="timetable-task ${item.completed ? "is-complete" : ""}"><button class="schedule-task-toggle ${item.completed ? "checked" : ""}" data-action="toggle-item" data-id="${escapeHtml(item.id)}" type="button" aria-label="${item.completed ? "標記未完成" : "標記完成"}：${escapeHtml(item.title)}" aria-pressed="${item.completed}">${item.completed ? "✓" : ""}</button><span class="timetable-task-copy"><span>${escapeHtml(item.title)}</span><small class="deadline-${status.tone}">${escapeHtml(status.label)}</small></span></div>`; }).join("")}${related.length > 2 ? `<button class="more-course-tasks" data-route="tasks" type="button">另有 ${related.length - 2} 項，查看全部</button>` : ""}</div>` : ""}<button class="timetable-add-task" data-action="new-item" data-course-id="${escapeHtml(course.id)}" type="button">＋ 新增事項</button></article>`;
     }).join("")}</td>`;
-  }).join("")}</tr>`).join("");
+  }).join("")}</tr>`;
+  const rows = table.rows.map((row) => `${renderPeriod(row)}${row.period === 4 ? `<tr class="lunch-break"><th colspan="6">午休時間 <span>12:00–13:00</span></th></tr>` : ""}`).join("");
   return `<div class="mobile-day-picker" role="group" aria-label="選擇平日課表">${table.weekdays.map((day) => `<button type="button" data-action="select-schedule-day" data-weekday="${day}" class="${day === state.mobileScheduleDay ? "active" : ""}" aria-pressed="${day === state.mobileScheduleDay}">${weekLabel(day).replace("星期", "週")}</button>`).join("")}</div><div class="timetable-scroll"><table class="weekly-timetable" data-mobile-day="${state.mobileScheduleDay}"><thead><tr><th scope="col" class="period-heading">節次</th>${dayHeaders}</tr></thead><tbody>${rows}</tbody></table></div>`;
 }
 
@@ -153,11 +144,10 @@ function renderHome() {
   const quote = getDailyQuote(date);
   const weekTable = buildWeekTable(courses, date);
   return `<div class="page-content dashboard-content">
-    <div class="welcome-row"><div><span class="eyebrow">${escapeHtml(formatDate(date).toUpperCase())} · ${escapeHtml(formatShortDate(weekTable.monday))} – ${escapeHtml(formatShortDate(weekTable.friday))}</span><h1>本週課表<span class="heading-period">。</span></h1><p>${escapeHtml(state.user.displayName)}，這週有 ${courses.filter((course) => course.weekday <= 5).length} 堂課；今天 ${todayCourses.length} 堂，${pendingCount} 項待辦尚未完成。</p></div><button class="button button-primary" data-action="new-course"><span class="plus">＋</span>新增課程</button></div>
+    <div class="welcome-row"><div><span class="eyebrow">${escapeHtml(formatDate(date).toUpperCase())} · ${escapeHtml(formatShortDate(weekTable.monday))} – ${escapeHtml(formatShortDate(weekTable.friday))}</span><h1>本週課表</h1><p>${escapeHtml(state.user.displayName)}，這週有 ${courses.filter((course) => course.weekday <= 5).length} 堂課；今天 ${todayCourses.length} 堂，${pendingCount} 項待辦尚未完成。</p></div><button class="button button-primary" data-action="new-course"><span class="plus">＋</span>新增課程</button></div>
     <div class="dashboard-grid">
       <div class="dashboard-main-column">
-        <section class="panel timetable-panel"><div class="section-heading timetable-heading"><div><span class="eyebrow">MONDAY – FRIDAY · 10 PERIODS</span><h2>每週固定課程 <span class="heading-count">${courses.filter((course) => course.weekday <= 5).length}</span></h2></div><button class="text-button" data-route="courses">課程管理 <span aria-hidden="true">→</span></button></div>
-          <p class="timetable-hint">課程依每日開始時間排列；每格顯示教室與最多兩項待辦。</p>
+        <section class="panel timetable-panel"><div class="section-heading timetable-heading"><div><h2>每週固定課程 <span class="heading-count">${courses.filter((course) => course.weekday <= 5).length}</span></h2></div><button class="text-button" data-route="courses">課程管理 <span aria-hidden="true">→</span></button></div>
           ${renderWeeklyTimetable(courses, state.data.courseItems, date)}
           ${courses.some((course) => course.weekday <= 5) ? "" : `<div class="timetable-empty-note">平日課表還是空的，點選空格的 ＋ 就能新增課程。</div>`}
         </section>
@@ -371,6 +361,7 @@ async function handleClick(event) {
     return;
   }
   if (action === "weather-refresh") { refreshWeather(); return; }
+  if (action === "weather-toggle") { state.weatherExpanded = !state.weatherExpanded; render(); return; }
 }
 
 appShell.addEventListener("click", handleClick);
