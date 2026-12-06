@@ -1,7 +1,7 @@
-import { addDays, countdownLabel, currentTimeLabel, dayDifference, dueLabel, formatDate, formatShortDate, taipeiDate, todayWeekday, weekLabel } from "./date-utils.js?v=20261206a554201";
-import { getDailyHoroscope, getDailyQuote, getMockWeather, mockAuth, TAIWAN_CITIES, ZODIAC_SIGNS } from "./mock-services.js?v=20261206a554201";
-import { getWeekCourses, mockRepository, tasksByCourse } from "./mock-repository.js?v=20261206a554201";
-import { buildWeekTable, PERIODS, periodEnd, periodForEnd, periodForStart, periodStart } from "./timetable-utils.js?v=20261206a554201";
+import { addDays, countdownLabel, currentTimeLabel, dateWeekday, dayDifference, dueLabel, formatDate, formatShortDate, taipeiDate, todayWeekday, weekLabel } from "./date-utils.js?v=20261206renderfix";
+import { getDailyHoroscope, getDailyQuote, getMockWeather, mockAuth, TAIWAN_CITIES, ZODIAC_SIGNS } from "./mock-services.js?v=20261206renderfix";
+import { getWeekCourses, mockRepository, tasksByCourse } from "./mock-repository.js?v=20261206renderfix";
+import { buildWeekTable, PERIODS, periodEnd, periodForEnd, periodForStart, periodStart } from "./timetable-utils.js?v=20261206renderfix";
 
 const loginView = document.querySelector("#login-view");
 const appShell = document.querySelector("#app-shell");
@@ -124,7 +124,7 @@ function taskRow(item, course, compact = false) {
 
 function renderWeeklyTimetable(courses, items, date) {
   const table = buildWeekTable(courses, date);
-  const todayDay = todayWeekday(date);
+  const todayDay = dateWeekday(date);
   const now = currentTimeLabel();
   const dayHeaders = table.days.map(({ weekday, date: dayDate }) => {
     const isToday = dayDate === date;
