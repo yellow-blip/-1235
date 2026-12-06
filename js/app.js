@@ -1,7 +1,7 @@
-import { addDays, countdownLabel, currentTimeLabel, dayDifference, dueLabel, formatDate, formatShortDate, taipeiDate, todayWeekday, weekLabel } from "./date-utils.js";
-import { getDailyHoroscope, getDailyQuote, getMockWeather, mockAuth, TAIWAN_CITIES, ZODIAC_SIGNS } from "./mock-services.js";
-import { getWeekCourses, mockRepository, tasksByCourse } from "./mock-repository.js";
-import { buildWeekTable, PERIODS, periodEnd, periodForEnd, periodForStart, periodStart } from "./timetable-utils.js";
+import { addDays, countdownLabel, currentTimeLabel, dayDifference, dueLabel, formatDate, formatShortDate, taipeiDate, todayWeekday, weekLabel } from "./date-utils.js?v=20261206a554201";
+import { getDailyHoroscope, getDailyQuote, getMockWeather, mockAuth, TAIWAN_CITIES, ZODIAC_SIGNS } from "./mock-services.js?v=20261206a554201";
+import { getWeekCourses, mockRepository, tasksByCourse } from "./mock-repository.js?v=20261206a554201";
+import { buildWeekTable, PERIODS, periodEnd, periodForEnd, periodForStart, periodStart } from "./timetable-utils.js?v=20261206a554201";
 
 const loginView = document.querySelector("#login-view");
 const appShell = document.querySelector("#app-shell");
