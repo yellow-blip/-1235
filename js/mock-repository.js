@@ -23,7 +23,7 @@ function seedData(userId) {
     { id: "countdown-item", sourceType: "courseItem", sourceItemId: "item-layout", titleSnapshot: "服務藍圖初稿", eventDate: addDays(today, 1) },
   ].map((item) => ({ ...item, createdAt: now, updatedAt: now }));
   return {
-    profile: { displayName: userId === "demo-a" ? "林以安" : "陳子晴", email: userId === "demo-a" ? "yi-an.lin@example.demo" : "tzu-ching.chen@example.demo", weatherLocation: userId === "demo-a" ? { label: "台北市", latitude: 25.033, longitude: 121.5654 } : null, zodiacSign: userId === "demo-a" ? "天秤座" : null, timeZone: "Asia/Taipei", createdAt: now, updatedAt: now },
+    profile: { displayName: userId === "demo-a" ? "林以安" : "陳子晴", email: userId === "demo-a" ? "yi-an.lin@example.demo" : "tzu-ching.chen@example.demo", weatherLocation: { label: "台北市", latitude: 25.033, longitude: 121.5654 }, weekStartDate: `${taipeiDate().slice(0, 4)}-09-01`, weekCount: 18, zodiacSign: userId === "demo-a" ? "天秤座" : null, timeZone: "Asia/Taipei", createdAt: now, updatedAt: now },
     courses: userId === "demo-a" ? courses : [],
     courseItems: userId === "demo-a" ? items : [],
     countdowns: userId === "demo-a" ? countdowns : [],
@@ -47,7 +47,14 @@ function write(userId, data) {
 }
 
 export const mockRepository = {
-  connect(userId) { return structuredClone(read(userId)); },
+  connect(userId) {
+    const data = read(userId);
+    if (!data.profile.weatherLocation) data.profile.weatherLocation = { label: "台北市", latitude: 25.033, longitude: 121.5654 };
+    if (!data.profile.weekStartDate) data.profile.weekStartDate = `${taipeiDate().slice(0, 4)}-09-01`;
+    if (!data.profile.weekCount) data.profile.weekCount = 18;
+    write(userId, data);
+    return structuredClone(data);
+  },
   saveProfile(userId, profile) {
     const data = read(userId);
     data.profile = { ...data.profile, ...profile, updatedAt: new Date().toISOString() };

@@ -553,11 +553,14 @@ h3 { margin-bottom: 7px; font-size: 16px; }
 
 /* Compact desktop navigation expands when the pointer or keyboard enters it. */
 @media (min-width: 851px) {
-  .sidebar { width: 72px; align-items: center; padding: 22px 8px 14px; transition: width .2s ease, box-shadow .2s ease; }
+  .sidebar { width: 72px; align-items: center; padding: 22px 8px 14px; transition: width .72s cubic-bezier(.2,.75,.25,1), padding .55s ease, box-shadow .3s ease; }
   .sidebar:hover, .sidebar:focus-within { width: 244px; align-items: stretch; padding: 28px 18px 18px; box-shadow: 8px 0 24px rgba(37, 53, 44, .08); }
   .sidebar .brand > span:last-child, .sidebar .side-label, .sidebar .nav-link > span:last-child, .sidebar .user-mini-copy, .sidebar .user-logout { display: none; }
+  .sidebar .brand > span:last-child, .sidebar .side-label, .sidebar .nav-link > span:last-child, .sidebar .user-mini-copy, .sidebar .user-logout { opacity: 0; visibility: hidden; transition: opacity .22s ease, visibility 0s linear .22s; }
   .sidebar:hover .brand > span:last-child, .sidebar:hover .side-label, .sidebar:hover .nav-link > span:last-child, .sidebar:hover .user-mini-copy, .sidebar:hover .user-logout,
   .sidebar:focus-within .brand > span:last-child, .sidebar:focus-within .side-label, .sidebar:focus-within .nav-link > span:last-child, .sidebar:focus-within .user-mini-copy, .sidebar:focus-within .user-logout { display: initial; }
+  .sidebar:hover .brand > span:last-child, .sidebar:hover .side-label, .sidebar:hover .nav-link > span:last-child, .sidebar:hover .user-mini-copy, .sidebar:hover .user-logout,
+  .sidebar:focus-within .brand > span:last-child, .sidebar:focus-within .side-label, .sidebar:focus-within .nav-link > span:last-child, .sidebar:focus-within .user-mini-copy, .sidebar:focus-within .user-logout { opacity: 1; visibility: visible; transition-delay: .26s, 0s; }
   .sidebar:hover .side-label, .sidebar:focus-within .side-label { display: block; }
   .sidebar:hover .user-mini-copy, .sidebar:focus-within .user-mini-copy { display: grid; }
   .sidebar:hover .user-logout, .sidebar:focus-within .user-logout { display: inline-grid; }
@@ -592,6 +595,64 @@ h3 { margin-bottom: 7px; font-size: 16px; }
 .lunch-break th span { margin-left: 8px; font-size: 13px; font-weight: 400; }
 .weekly-timetable thead th, .timetable-course h3 { font-size: 13px; }
 .timetable-course h3 { font-size: 14px; }
+
+.welcome-copy { min-width: 0; }
+.dashboard-content .welcome-row { align-items: flex-start; }
+.welcome-copy h1 { margin-bottom: 7px; }
+.welcome-meta { display: flex; flex: 0 0 auto; align-items: center; gap: 18px; padding-bottom: 4px; }
+.welcome-meta > div { display: grid; justify-items: end; gap: 2px; }
+.welcome-meta strong { color: #4d6254; font-size: 19px; font-weight: 600; }
+.welcome-meta span { color: #87958b; font-size: 15px; }
+.quick-create { position: relative; }
+.quick-create summary { display: grid; width: 48px; height: 48px; place-items: center; border-radius: 12px; color: white; background: var(--green); box-shadow: 0 5px 14px rgba(57,111,77,.16); font-size: 31px; line-height: 1; list-style: none; cursor: pointer; transition: transform .22s ease, background .2s ease; }
+.quick-create summary::-webkit-details-marker { display: none; }
+.quick-create summary:hover { transform: scale(1.08); background: var(--green-dark); }
+.quick-create-menu { position: absolute; z-index: 8; top: calc(100% + 8px); right: 0; display: grid; min-width: 150px; gap: 3px; padding: 6px; border: 1px solid var(--line); border-radius: 10px; background: white; box-shadow: 0 10px 24px rgba(37,53,44,.14); }
+.quick-create-menu button { padding: 9px 11px; border: 0; border-radius: 6px; background: transparent; text-align: left; cursor: pointer; }
+.quick-create-menu button:hover { background: var(--green-soft); }
+.schedule-today { background: #f1f7f1 !important; }
+.is-today-course { border-left-color: #668f6c; }
+.is-current-course { outline: 2px solid #e29b4c; outline-offset: -2px; background: #fff7e8 !important; box-shadow: 0 0 0 3px rgba(226,155,76,.16); }
+.timetable-course { position: relative; z-index: 1; min-height: 62px; overflow: hidden; transition: transform .24s ease, box-shadow .24s ease, background .2s ease; }
+.timetable-course h3 { margin: 0; font-size: 14px; line-height: 1.4; }
+.timetable-course-details { display: none; }
+.timetable-course:hover, .timetable-course:focus-within { z-index: 5; min-height: 100%; overflow: visible; transform: scale(1.035); box-shadow: 0 8px 20px rgba(37,53,44,.15); }
+.timetable-course:hover .timetable-course-details, .timetable-course:focus-within .timetable-course-details { display: block; }
+.timetable-course:hover h3, .timetable-course:focus-within h3 { white-space: normal; overflow: visible; }
+.timetable-course-details .timetable-room, .timetable-course-details .timetable-instructor, .timetable-course-details .timetable-task, .timetable-course-details .timetable-add-task { font-size: 12px; }
+.weekly-timetable thead th span, .weekly-timetable thead th strong { font-size: 15px; }
+.weekly-timetable thead th strong { margin-left: 4px; }
+.weekly-timetable thead th.is-today i { font-size: 11px; }
+.weekly-timetable tbody th span { font-size: 14px; }
+.weekly-timetable tbody th small { font-size: 12px; }
+.weekly-timetable .period-heading { font-size: 13px; }
+.timetable-panel .section-heading h2, .horoscope-card h2, .quote-card .eyebrow { font-size: 19px; }
+.horoscope-card .daily-copy, .quote-card blockquote { font-size: 18px; line-height: 1.75; }
+.horoscope-card .zodiac-pill, .horoscope-card .muted-copy, .horoscope-card .text-button { font-size: 14px; }
+.horoscope-card .source-line, .quote-card .quote-attribution, .quote-card .source-line { font-size: 13px; }
+.dashboard-content .eyebrow { font-size: 12px; letter-spacing: 1px; }
+.timetable-course-details .timetable-time, .timetable-course-details .timetable-task-copy small { font-size: 11px; }
+.privacy-note p, .privacy-note > span, .footer-note { font-size: 12px; }
+.dashboard-content .welcome-copy p { font-size: 16px; }
+.panel { transition: transform .22s ease, box-shadow .22s ease; }
+@media (hover: hover) and (pointer: fine) {
+  .dashboard-content .panel:hover, .page-content > .panel:hover { position: relative; z-index: 2; transform: scale(1.012); box-shadow: 0 13px 34px rgba(37,53,44,.11); }
+}
+
+@media (max-width: 600px) {
+  .welcome-row { align-items: flex-start; }
+  .welcome-meta { gap: 8px; padding-top: 2px; }
+  .welcome-meta strong { font-size: 14px; }
+  .welcome-meta span { font-size: 12px; }
+  .quick-create summary { width: 40px; height: 40px; font-size: 27px; }
+  .welcome-copy p { display: none; }
+  .weekly-timetable thead th span, .weekly-timetable thead th strong { display: block; margin: 0; font-size: 12px; }
+  .weekly-timetable tbody th span { font-size: 12px; }
+  .timetable-course h3 { font-size: 12px; }
+  .timetable-course-details { display: block; }
+  .timetable-course { overflow: visible; }
+  .horoscope-card .daily-copy, .quote-card blockquote { font-size: 16px; }
+}
 
 @media (max-width: 380px) {
   .page-content { padding-right: 12px; padding-left: 12px; }
