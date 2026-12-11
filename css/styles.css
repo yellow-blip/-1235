@@ -35,7 +35,8 @@ button:disabled { cursor: wait; opacity: .65; }
 .side-label { margin: 42px 0 12px 12px; color: #9aa49e; font-size: 10px; font-weight: 700; letter-spacing: 1.6px; text-transform: uppercase; }
 .side-nav { display: grid; gap: 5px; }
 .nav-link { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 44px; padding: 0 12px; border: 0; border-radius: 9px; background: transparent; color: #66736c; text-align: left; font-size: 13px; font-weight: 500; cursor: pointer; transition: .18s ease; }
-.nav-link:hover { background: #f1f4f0; color: var(--ink); }
+.nav-link:hover { background: #35664e; color: #fff; box-shadow: 0 4px 12px rgba(37, 88, 57, .2); }
+.nav-link:hover .nav-icon { color: #fff; }
 .nav-link.active { color: var(--green-dark); background: var(--green-soft); font-weight: 700; }
 .nav-icon { display: grid; width: 20px; place-items: center; color: #89968e; font-size: 19px; line-height: 1; }
 .nav-link.active .nav-icon { color: var(--green); }
@@ -98,7 +99,7 @@ h3 { margin-bottom: 7px; font-size: 16px; }
 .dashboard-grid { display: grid; grid-template-columns: minmax(0, 1fr) 276px; align-items: start; gap: 17px; }
 .dashboard-main-column, .dashboard-aside { display: grid; min-width: 0; gap: 17px; }
 .panel { min-width: 0; border: 1px solid #e7ebe6; border-radius: 12px; background: var(--paper); box-shadow: var(--shadow); }
-.schedule-panel, .task-summary-panel, .weather-panel, .countdown-panel, .horoscope-card, .quote-card { padding: 20px; }
+.schedule-panel, .task-summary-panel, .weather-panel, .countdown-panel, .horoscope-card, .quote-card, .study-plan-card { padding: 20px; }
 .section-heading, .panel-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .section-heading { margin-bottom: 16px; }
 .section-heading .eyebrow, .panel-heading .eyebrow { margin-bottom: 4px; }
@@ -211,9 +212,14 @@ h3 { margin-bottom: 7px; font-size: 16px; }
 .dashboard-aside .weather-sun { width: 50px; height: 50px; font-size: 29px; }
 .dashboard-aside .weather-range { gap: 7px 9px; }
 .dashboard-aside .hourly-list { min-width: 540px; }
-.dashboard-aside .horoscope-card, .dashboard-aside .quote-card, .dashboard-aside .countdown-panel { padding: 16px; }
+.dashboard-aside .horoscope-card, .dashboard-aside .quote-card, .dashboard-aside .countdown-panel, .dashboard-aside .study-plan-card { padding: 16px; }
 .dashboard-aside .horoscope-card { min-height: auto; }
 .dashboard-aside .daily-copy { margin: 8px 0 10px; font-size: 11px; }
+.study-plan-icon { color: #648b70; font-size: 20px; }
+.study-plan-copy { margin: 8px 0 13px; color: #53665a; font-size: 12px; line-height: 1.8; white-space: pre-line; }
+.study-plan-error { margin: 0 0 10px; color: #a54f49; font-size: 11px; line-height: 1.6; }
+.study-plan-card .button { margin-top: 4px; }
+.study-plan-disclosure { margin: 9px 0 0; color: #9aa49d; font-size: 9px; line-height: 1.5; }
 .dashboard-aside .quote-card { min-height: auto; background: #f3f6f0; }
 .dashboard-aside .quote-card blockquote { margin-top: 11px; font-size: 12px; }
 .dashboard-aside .countdown-panel .section-heading { margin-bottom: 5px; }
@@ -401,7 +407,7 @@ h3 { margin-bottom: 7px; font-size: 16px; }
   .sidebar { width: 218px; padding-right: 14px; padding-left: 14px; }
   .main-column { margin-left: 218px; }
   .dashboard-grid { grid-template-columns: minmax(0, 1fr) 258px; gap: 13px; }
-  .schedule-panel, .task-summary-panel, .weather-panel, .countdown-panel, .horoscope-card, .quote-card { padding: 16px; }
+  .schedule-panel, .task-summary-panel, .weather-panel, .countdown-panel, .horoscope-card, .quote-card, .study-plan-card { padding: 16px; }
   .daily-content-grid { grid-template-columns: 1fr; }
   .horoscope-card, .quote-card { min-height: auto; }
 }
@@ -455,7 +461,7 @@ h3 { margin-bottom: 7px; font-size: 16px; }
   .dashboard-main-column, .dashboard-aside { gap: 12px; }
   .dashboard-aside { grid-template-columns: 1fr; }
   .privacy-note { grid-column: auto; }
-  .schedule-panel, .task-summary-panel, .weather-panel, .countdown-panel, .horoscope-card, .quote-card { padding: 15px; }
+  .schedule-panel, .task-summary-panel, .weather-panel, .countdown-panel, .horoscope-card, .quote-card, .study-plan-card { padding: 15px; }
   .timetable-panel { padding: 14px 10px 12px; }
   .timetable-heading { margin-right: 4px; margin-left: 4px; }
   .timetable-hint { margin-right: 4px; margin-left: 4px; font-size: 9px; }
@@ -664,4 +670,75 @@ h3 { margin-bottom: 7px; font-size: 16px; }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
+}
+
+.timetable-course-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 4px; }
+.course-span-badge { flex: 0 0 auto; padding: 2px 5px; border-radius: 10px; color: #54765d; background: rgba(255,255,255,.68); font-size: 9px; font-weight: 700; white-space: nowrap; }
+.current-course-status { display: inline-flex; margin: 3px 0 2px; padding: 2px 6px; border-radius: 8px; color: #805117; background: #fbe5bf; font-size: 9px; font-weight: 700; }
+.current-course-status[hidden] { display: none; }
+.schedule-clock { color: #76877c; font-size: 13px; font-variant-numeric: tabular-nums; font-weight: 600; }
+.dashboard-secondary { grid-template-columns: 1fr; }
+.dashboard-secondary .quote-card { min-height: 170px; }
+.dashboard-secondary .quote-card blockquote, .quote-card blockquote { font-size: 22px; line-height: 1.65; }
+.weather-location-field { position: relative; }
+.location-suggestions { position: absolute; z-index: 8; top: calc(100% - 25px); right: 0; left: 0; max-height: 280px; overflow: auto; padding: 5px; border: 1px solid #dfe7df; border-radius: 9px; background: #fff; box-shadow: 0 12px 28px rgba(37,53,44,.16); }
+.location-suggestions[hidden] { display: none; }
+.location-option { display: flex; width: 100%; align-items: center; justify-content: space-between; gap: 12px; padding: 9px 10px; border: 0; border-radius: 6px; background: transparent; text-align: left; cursor: pointer; }
+.location-option:hover, .location-option:focus-visible { background: #edf4ef; }
+.location-option strong { color: #405047; font-size: 13px; font-weight: 600; }
+.location-option span, .location-search-status { color: #87948c; font-size: 11px; }
+.location-option span { text-align: right; }
+.location-search-status { padding: 10px; }
+.theme-control { display: flex; align-items: center; justify-content: flex-end; gap: 14px; }
+.theme-current-label { color: #5d6f63; font-size: 13px; font-weight: 600; }
+.theme-toggle { position: relative; width: 54px; height: 30px; padding: 3px; border: 0; border-radius: 20px; background: #9cac9e; cursor: pointer; transition: background .2s ease; }
+.theme-toggle > span { display: block; width: 24px; height: 24px; border-radius: 50%; background: white; box-shadow: 0 1px 4px rgba(0,0,0,.2); transition: transform .2s ease; }
+.theme-toggle.is-night { background: #526578; }
+.theme-toggle.is-night > span { transform: translateX(24px); }
+
+body::before { position: fixed; z-index: 0; inset: 0; content: ""; pointer-events: none; opacity: .78; transition: background 1s ease; }
+body[data-atmosphere="morning"]::before { background: radial-gradient(ellipse at 80% 0%, rgba(255,224,168,.3), transparent 42%), radial-gradient(ellipse at 0% 85%, rgba(167,205,172,.2), transparent 46%); }
+body[data-atmosphere="day"]::before { background: radial-gradient(ellipse at 88% 5%, rgba(204,228,190,.3), transparent 42%), radial-gradient(ellipse at 10% 100%, rgba(169,209,190,.18), transparent 48%); }
+body[data-atmosphere="evening"]::before { background: radial-gradient(ellipse at 88% 6%, rgba(255,183,132,.34), transparent 45%), radial-gradient(ellipse at 0% 100%, rgba(192,166,202,.18), transparent 48%); }
+body[data-atmosphere="night"]::before { background: radial-gradient(ellipse at 82% 0%, rgba(86,119,146,.22), transparent 48%), linear-gradient(140deg, rgba(31,46,58,.12), transparent 64%); }
+body[data-atmosphere="rainy"]::before { background: radial-gradient(ellipse at 90% 0%, rgba(135,171,194,.3), transparent 46%), linear-gradient(140deg, rgba(118,152,167,.1), transparent 65%); }
+.app-shell { position: relative; z-index: 1; background: transparent; }
+
+body[data-theme="night"] { color-scheme: dark; --ink: #e3ebe5; --ink-soft: #c1cec4; --muted: #94a69a; --line: #33453a; --paper: #1d2a22; --canvas: #111a15; --green: #7eb38c; --green-dark: #a0c8a7; --green-soft: #293d30; --sage: #354d3d; --shadow: 0 10px 30px rgba(0,0,0,.2); color: #e2ebe4; background: #111a15; }
+body[data-theme="night"] .sidebar, body[data-theme="night"] .topbar { border-color: #2c3d32; background: rgba(24,35,28,.96); }
+body[data-theme="night"] .panel, body[data-theme="night"] .stat-card, body[data-theme="night"] .settings-account, body[data-theme="night"] .location-suggestions { border-color: #33453a; background: #1d2a22; }
+body[data-theme="night"] h1, body[data-theme="night"] h2, body[data-theme="night"] h3, body[data-theme="night"] .welcome-meta strong, body[data-theme="night"] .user-mini-copy strong, body[data-theme="night"] .settings-account h2, body[data-theme="night"] .course-list-copy strong, body[data-theme="night"] .location-option strong { color: #e3ebe5; }
+body[data-theme="night"] .welcome-row p, body[data-theme="night"] .page-heading-row p, body[data-theme="night"] .daily-copy, body[data-theme="night"] .quote-card blockquote, body[data-theme="night"] .schedule-clock, body[data-theme="night"] .theme-current-label { color: #bdcbbf; }
+body[data-theme="night"] .nav-link { color: #c0cec3; }
+body[data-theme="night"] .nav-link.active { color: #d5ecd8; background: #314b37; }
+body[data-theme="night"] .nav-link.active .nav-icon, body[data-theme="night"] .nav-link:hover .nav-icon { color: #e5f4e7; }
+body[data-theme="night"] .button-secondary, body[data-theme="night"] .button-quiet, body[data-theme="night"] .input, body[data-theme="night"] select.input { border-color: #3c5143; color: #dce8de; background: #223128; }
+body[data-theme="night"] .button-secondary:hover, body[data-theme="night"] .button-quiet:hover { background: #2d4134; }
+body[data-theme="night"] .weekly-timetable tbody td { border-color: #34473a; background: #202e25; }
+body[data-theme="night"] .weekly-timetable tbody td[data-weekday]:has(.timetable-course) { border-color: #34473a; background: #1d2a22; }
+body[data-theme="night"] .weekly-timetable tbody th { border-color: #34473a; color: #b8c7bb; background: #202e25; }
+body[data-theme="night"] .weekly-timetable thead th, body[data-theme="night"] .weekly-timetable thead th.is-today { border-color: #34473a; color: #d1ded4; background: #25352a; }
+body[data-theme="night"] .timetable-course { border-left-color: #83ad8c; background: #2a3c30; }
+body[data-theme="night"] .timetable-course h3, body[data-theme="night"] .timetable-room, body[data-theme="night"] .timetable-instructor, body[data-theme="night"] .timetable-task { color: #d7e3d9; }
+body[data-theme="night"] .is-current-course { outline-color: #eab261; background: #493b27 !important; }
+body[data-theme="night"] .course-span-badge { color: #d6ead8; background: #39513e; }
+body[data-theme="night"] .dashboard-aside .quote-card, body[data-theme="night"] .quote-card { background: #26372c; }
+body[data-theme="night"] .schedule-today { background: #26392c !important; }
+body[data-theme="night"] .weekly-timetable tbody tr.lunch-break th { color: #e4c89c; background: #3b3428; }
+body[data-theme="night"] .mobile-day-picker { background: #25352a; }
+body[data-theme="night"] .mobile-day-picker button { color: #c0cec3; }
+body[data-theme="night"] .mobile-day-picker button.active { color: #e3eee5; background: #3a5741; }
+body[data-theme="night"] .location-option:hover, body[data-theme="night"] .location-option:focus-visible { background: #2c4032; }
+body[data-theme="night"] .location-search-status, body[data-theme="night"] .location-option span { color: #b5c4b8; }
+body[data-theme="night"] .quick-create-menu { border-color: #34473a; background: #1d2a22; }
+body[data-theme="night"] .quick-create-menu button:hover { background: #2c4032; }
+body[data-theme="night"] .weekly-timetable tbody td.empty-slot { background: #1a271f; }
+body[data-theme="night"] .quote-card .source-line, body[data-theme="night"] .quote-attribution, body[data-theme="night"] .welcome-meta span { color: #9daf9f; }
+body[data-theme="night"] .settings-section, body[data-theme="night"] .countdown-mini { border-color: #33453a; }
+body[data-theme="night"] .countdown-date-badge { border-color: #34473a; color: #c3d0c5; background: #26372c; }
+body[data-theme="night"] .countdown-date-badge strong, body[data-theme="night"] .countdown-mini-copy strong { color: #dce8de; }
+
+@media (max-width: 600px) {
+  .horoscope-card .daily-copy { font-size: 16px; }
+  .quote-card blockquote, .dashboard-secondary .quote-card blockquote { font-size: 18px; }
 }

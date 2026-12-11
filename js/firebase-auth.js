@@ -1,6 +1,6 @@
-import { firebaseConfig, isFirebaseConfigured } from "./firebase-config.js";
+import { appCheckConfig, firebaseConfig, isFirebaseConfigured } from "./firebase-config.js?v=20261211release";
 
-const sdkBase = "https://www.gstatic.com/firebasejs/10.12.2";
+const sdkBase = "https://www.gstatic.com/firebasejs/13.5.0";
 let firebasePromise;
 
 async function getFirebase() {
@@ -11,10 +11,21 @@ async function getFirebase() {
     firebasePromise = Promise.all([
       import(`${sdkBase}/firebase-app.js`),
       import(`${sdkBase}/firebase-auth.js`),
-    ]).then(([appSdk, authSdk]) => {
+      import(`${sdkBase}/firebase-firestore.js`),
+      appCheckConfig.recaptchaEnterpriseSiteKey
+        ? import(`${sdkBase}/firebase-app-check.js`)
+        : Promise.resolve(null),
+    ]).then(([appSdk, authSdk, firestoreSdk, appCheckSdk]) => {
       const app = appSdk.initializeApp(firebaseConfig);
+      if (appCheckSdk) {
+        appCheckSdk.initializeAppCheck(app, {
+          provider: new appCheckSdk.ReCaptchaEnterpriseProvider(appCheckConfig.recaptchaEnterpriseSiteKey),
+          isTokenAutoRefreshEnabled: true,
+        });
+      }
       const auth = authSdk.getAuth(app);
-      return { appSdk, authSdk, auth };
+      const db = firestoreSdk.getFirestore(app);
+      return { app, appSdk, authSdk, firestoreSdk, auth, db };
     }).catch((error) => {
       firebasePromise = undefined;
       throw error;
@@ -22,6 +33,8 @@ async function getFirebase() {
   }
   return firebasePromise;
 }
+
+export { getFirebase };
 
 function toDaylineUser(user) {
   if (!user) return null;
@@ -57,10 +70,4 @@ export async function subscribeToAuth(callback) {
   }
   const { authSdk, auth } = await getFirebase();
   return authSdk.onAuthStateChanged(auth, (user) => callback(toDaylineUser(user)));
-}
-
-export async function getCurrentIdToken(forceRefresh = false) {
-  const { auth } = await getFirebase();
-  if (!auth.currentUser) throw new Error("目前沒有已登入的 Firebase 使用者。");
-  return auth.currentUser.getIdToken(forceRefresh);
 }

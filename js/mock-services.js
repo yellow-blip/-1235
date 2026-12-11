@@ -14,6 +14,34 @@ export const TAIWAN_CITIES = [
   { label: "台東縣", latitude: 22.7972, longitude: 121.171 },
 ];
 
+export async function searchTaiwanLocations(query, signal) {
+  const name = String(query || "").trim();
+  if (name.length < 2) return [];
+  const url = new URL("https://geocoding-api.open-meteo.com/v1/search");
+  url.search = new URLSearchParams({
+    name,
+    count: "10",
+    language: "zh",
+    countryCode: "TW",
+    format: "json",
+  });
+  const response = await fetch(url, { signal });
+  if (!response.ok) throw new Error("地區搜尋暫時無法使用，請稍後再試。");
+  const data = await response.json();
+  return (data.results || []).map((result) => {
+    const parts = [...new Set([result.name, result.admin3, result.admin2, result.admin1].filter(Boolean))];
+    return {
+      label: parts.join(" · "),
+      latitude: result.latitude,
+      longitude: result.longitude,
+      countryCode: result.country_code,
+      admin1: result.admin1 || "",
+      admin2: result.admin2 || "",
+      admin3: result.admin3 || "",
+    };
+  }).filter((location) => location.label);
+}
+
 export const ZODIAC_SIGNS = ["牡羊座", "金牛座", "雙子座", "巨蟹座", "獅子座", "處女座", "天秤座", "天蠍座", "射手座", "摩羯座", "水瓶座", "雙魚座"];
 
 export async function getMockWeather(location, now = new Date()) {
@@ -27,10 +55,12 @@ export async function getMockWeather(location, now = new Date()) {
     const wave = Math.abs(Math.sin((hour + seed % 7) * 0.58));
     return Math.round(wave * (seed % 3 === 0 ? 58 : 38));
   });
+  const currentHour = Number(currentTimeLabel(now).slice(0, 2));
+  const condition = hourlyRain[currentHour] >= 48 ? "短暫陣雨" : ["多雲時晴", "晴時多雲", "陰時多雲"][seed % 3];
   return {
     location: location.label,
     currentTemperature,
-    condition: ["多雲時晴", "晴時多雲", "陰時多雲"][seed % 3],
+    condition,
     high: currentTemperature + 4,
     low: currentTemperature - 5,
     hourlyRain,
@@ -53,15 +83,16 @@ export function getDailyHoroscope(sign, date = taipeiDate()) {
 }
 
 const demoQuotes = [
-  "慢一點也沒關係，重要的是知道自己正往哪裡去。",
-  "日常裡的小小選擇，會慢慢長成你想去的地方。",
-  "把注意力放在能做的事上，下一步自然會出現。",
-  "今天認真走過的路，會成為明天更從容的起點。",
-  "不必一次抵達，持續出發也算一種方向。",
-  "每個新的早晨，都有重新整理步伐的餘地。",
-  "留心正在發生的事，答案常藏在眼前。",
+  { text: "慢一點也沒關係，重要的是知道自己正往哪裡去。", author: "Dayline 編輯部" },
+  { text: "Small steps still move you forward.", author: "Dayline" },
+  { text: "把注意力放在能做的事上，下一步自然會出現。", author: "Dayline 編輯部" },
+  { text: "Let the day unfold, one thoughtful choice at a time.", author: "Dayline" },
+  { text: "不必一次抵達，持續出發也算一種方向。", author: "Dayline 編輯部" },
+  { text: "Make room for what matters, and begin where you are.", author: "Dayline" },
+  { text: "留心正在發生的事，答案常藏在眼前。", author: "Dayline 編輯部" },
 ];
 export function getDailyQuote(date = taipeiDate()) {
   const index = Number(date.slice(-2)) % demoQuotes.length;
-  return { date, text: demoQuotes[index], author: "Dayline 編輯部（示範文案）", work: "每日練習", sourceUrl: "—", rightsNote: "介面展示用原創示範句" };
+  const quote = demoQuotes[index];
+  return { date, ...quote, work: "每日練習", sourceUrl: "—", rightsNote: "Dayline 原創示範句 · Original sample quote" };
 }

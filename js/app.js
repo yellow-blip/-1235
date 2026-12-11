@@ -1,8 +1,10 @@
-import { addDays, countdownLabel, currentTimeLabel, dateWeekday, dayDifference, dueLabel, formatDate, formatShortDate, taipeiDate, todayWeekday, weekLabel } from "./date-utils.js?v=20261206dashboardfix";
-import { getDailyHoroscope, getDailyQuote, getMockWeather, TAIWAN_CITIES, ZODIAC_SIGNS } from "./mock-services.js?v=20261211firebaseauth";
-import { isFirebaseConfigured, signInWithGoogle, signOutFirebase, subscribeToAuth } from "./firebase-auth.js?v=20261211firebaseauth";
-import { getWeekCourses, mockRepository, tasksByCourse } from "./mock-repository.js?v=20261206dashboardfix";
-import { buildWeekTable, PERIODS, periodEnd, periodForEnd, periodForStart, periodStart } from "./timetable-utils.js?v=20261206dashboardfix";
+import { addDays, countdownLabel, currentTimeLabel, dateWeekday, dayDifference, dueLabel, formatDate, formatShortDate, taipeiDate, todayWeekday, weekLabel } from "./date-utils.js?v=20261211release";
+import { getDailyHoroscope, getDailyQuote, getMockWeather, searchTaiwanLocations, TAIWAN_CITIES, ZODIAC_SIGNS } from "./mock-services.js?v=20261211release";
+import { isFirebaseConfigured, signInWithGoogle, signOutFirebase, subscribeToAuth } from "./firebase-auth.js?v=20261211release";
+import { getWeekCourses, tasksByCourse } from "./mock-repository.js?v=20261211release";
+import { firestoreRepository as mockRepository } from "./firebase-repository.js?v=20261211release";
+import { generateDailyStudyPlan } from "./firebase-ai.js?v=20261211release";
+import { buildWeekTable, PERIODS, periodEnd, periodForEnd, periodForStart, periodStart } from "./timetable-utils.js?v=20261211release";
 
 const loginView = document.querySelector("#login-view");
 const appShell = document.querySelector("#app-shell");
@@ -11,20 +13,34 @@ const dialogRoot = document.querySelector("#dialog-root");
 const toastRegion = document.querySelector("#toast-region");
 const routeTitles = { home: "今日總覽", courses: "課程管理", tasks: "課程事項", countdowns: "事件倒數", settings: "設定" };
 const taskTypeLabels = { assignment: "作業", exam: "考試", todo: "待辦" };
-const state = { user: null, data: null, route: "home", weather: null, weatherLoading: false, weatherError: "", weatherExpanded: false };
+const state = { user: null, data: null, route: "home", weather: null, weatherLoading: false, weatherError: "", weatherExpanded: false, studyPlan: null, studyPlanLoading: false, studyPlanError: "", weatherLocationSelection: null, locationSearchResults: [] };
 state.mobileScheduleDay = Math.min(5, todayWeekday());
 let lastFocusedElement = null;
 let toastTimer;
+let locationSearchTimer;
+let locationSearchController;
 
 function escapeHtml(value = "") {
   return String(value).replace(/[&<>"']/g, (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[char]);
 }
 
-function refreshData() { state.data = mockRepository.connect(state.user.id); }
+async function refreshData() { state.data = await mockRepository.connect(state.user); }
 function today() { return taipeiDate(); }
 function timeGreeting() {
   const hour = Number(new Intl.DateTimeFormat("en-US", { timeZone: "Asia/Taipei", hour: "2-digit", hour12: false }).format(new Date()));
   return hour < 11 ? "早安" : hour < 18 ? "午安" : "晚安";
+}
+function applyAppearance() {
+  const theme = state.data?.profile?.uiTheme === "night" ? "night" : "day";
+  const hour = Number(currentTimeLabel().slice(0, 2));
+  const condition = String(state.weather?.condition || "");
+  const currentHour = Math.min(23, hour);
+  const raining = condition.includes("雨") || Number(state.weather?.hourlyRain?.[currentHour] || 0) >= 55;
+  const atmosphere = raining ? "rainy" : hour < 6 || hour >= 19 ? "night" : hour >= 17 ? "evening" : hour < 11 ? "morning" : "day";
+  document.body.dataset.theme = theme;
+  document.body.dataset.atmosphere = atmosphere;
+  appShell.dataset.theme = theme;
+  appShell.dataset.atmosphere = atmosphere;
 }
 function showToast(message, tone = "success") {
   clearTimeout(toastTimer);
@@ -32,9 +48,13 @@ function showToast(message, tone = "success") {
   toastTimer = setTimeout(() => { toastRegion.innerHTML = ""; }, 3200);
 }
 
-function startSession(user) {
+async function startSession(user) {
   state.user = user;
-  refreshData();
+  state.studyPlan = null;
+  state.studyPlanError = "";
+  document.querySelector("#auth-note").textContent = "正在從 Firestore 載入你的資料…";
+  state.data = await mockRepository.connect(user);
+  if (state.user?.id !== user.id) return;
   state.route = "home";
   state.weather = null;
   state.weatherError = "";
@@ -47,8 +67,15 @@ function startSession(user) {
 function clearSession() {
   state.user = null;
   state.data = null;
+  state.studyPlan = null;
+  state.studyPlanError = "";
+  state.studyPlanLoading = false;
   state.weather = null;
   state.weatherError = "";
+  state.weatherLocationSelection = null;
+  state.locationSearchResults = [];
+  locationSearchController?.abort();
+  applyAppearance();
   appShell.hidden = true;
   loginView.hidden = false;
 }
@@ -73,6 +100,7 @@ document.querySelector("#login-button").addEventListener("click", async (event) 
 
 function render() {
   if (!state.user || !state.data) return;
+  applyAppearance();
   const { displayName, initials } = state.user;
   document.querySelector("#user-mini").innerHTML = `<div class="user-avatar">${escapeHtml(initials)}</div><div class="user-mini-copy"><strong>${escapeHtml(displayName)}</strong><span>Google 帳號</span></div><button class="icon-button user-logout" type="button" data-action="logout" aria-label="登出">↗</button>`;
   document.querySelectorAll("[data-route]").forEach((button) => {
@@ -147,18 +175,39 @@ function renderWeeklyTimetable(courses, items, date) {
       const related = items.filter((item) => item.courseId === course.id).sort((a, b) => a.dueDate.localeCompare(b.dueDate));
       const visibleItems = related.slice(0, 2);
       const current = weekday === todayDay && now >= course.startTime && now < course.endTime;
-      return `<article class="timetable-course ${weekday === todayDay ? "is-today-course" : ""} ${current ? "is-current-course" : ""}" data-weekday="${weekday}" data-start-time="${escapeHtml(course.startTime)}" data-end-time="${escapeHtml(course.endTime)}"><h3>${escapeHtml(course.title)}</h3><div class="timetable-course-details"><div class="timetable-course-top"><span class="timetable-time">${escapeHtml(course.startTime)}–${escapeHtml(course.endTime)}</span><button class="icon-button timetable-edit" data-action="edit-course" data-id="${escapeHtml(course.id)}" type="button" aria-label="編輯${escapeHtml(course.title)}">✎</button></div><p class="timetable-room">${escapeHtml(course.location)}</p>${course.instructor ? `<p class="timetable-instructor">${escapeHtml(course.instructor)}</p>` : ""}${visibleItems.length ? `<div class="timetable-tasks">${visibleItems.map((item) => { const status = item.completed ? { label: "已完成", tone: "muted" } : dueLabel(item.dueDate, date); return `<div class="timetable-task ${item.completed ? "is-complete" : ""}"><button class="schedule-task-toggle ${item.completed ? "checked" : ""}" data-action="toggle-item" data-id="${escapeHtml(item.id)}" type="button" aria-label="${item.completed ? "標記未完成" : "標記完成"}：${escapeHtml(item.title)}" aria-pressed="${item.completed}">${item.completed ? "✓" : ""}</button><span class="timetable-task-copy"><span>${escapeHtml(item.title)}</span><small class="deadline-${status.tone}">${escapeHtml(status.label)}</small></span></div>`; }).join("")}${related.length > 2 ? `<button class="more-course-tasks" data-route="tasks" type="button">另有 ${related.length - 2} 項，查看全部</button>` : ""}</div>` : ""}<button class="timetable-add-task" data-action="new-item" data-course-id="${escapeHtml(course.id)}" type="button">＋ 新增事項</button></div></article>`;
+      return `<article class="timetable-course ${weekday === todayDay ? "is-today-course" : ""} ${current ? "is-current-course" : ""} ${course.spanPeriods > 1 ? "is-multi-period" : ""}" data-weekday="${weekday}" data-start-time="${escapeHtml(course.startTime)}" data-end-time="${escapeHtml(course.endTime)}" data-span-periods="${course.spanPeriods}"><div class="timetable-course-heading"><h3>${escapeHtml(course.title)}</h3>${course.spanPeriods > 1 ? `<span class="course-span-badge">連續 ${course.spanPeriods} 節</span>` : ""}</div><span class="current-course-status" data-current-course-status ${current ? "" : "hidden"}>上課中 · ${escapeHtml(course.startTime)}–${escapeHtml(course.endTime)} · 現在 ${escapeHtml(now)}</span><div class="timetable-course-details"><div class="timetable-course-top"><span class="timetable-time">${escapeHtml(course.startTime)}–${escapeHtml(course.endTime)}</span><button class="icon-button timetable-edit" data-action="edit-course" data-id="${escapeHtml(course.id)}" type="button" aria-label="編輯${escapeHtml(course.title)}">✎</button></div><p class="timetable-room">${escapeHtml(course.location)}</p>${course.instructor ? `<p class="timetable-instructor">${escapeHtml(course.instructor)}</p>` : ""}${visibleItems.length ? `<div class="timetable-tasks">${visibleItems.map((item) => { const status = item.completed ? { label: "已完成", tone: "muted" } : dueLabel(item.dueDate, date); return `<div class="timetable-task ${item.completed ? "is-complete" : ""}"><button class="schedule-task-toggle ${item.completed ? "checked" : ""}" data-action="toggle-item" data-id="${escapeHtml(item.id)}" type="button" aria-label="${item.completed ? "標記未完成" : "標記完成"}：${escapeHtml(item.title)}" aria-pressed="${item.completed}">${item.completed ? "✓" : ""}</button><span class="timetable-task-copy"><span>${escapeHtml(item.title)}</span><small class="deadline-${status.tone}">${escapeHtml(status.label)}</small></span></div>`; }).join("")}${related.length > 2 ? `<button class="more-course-tasks" data-route="tasks" type="button">另有 ${related.length - 2} 項，查看全部</button>` : ""}</div>` : ""}<button class="timetable-add-task" data-action="new-item" data-course-id="${escapeHtml(course.id)}" type="button">＋ 新增事項</button></div></article>`;
     }).join("")}</td>`;
   }).join("")}</tr>`;
   const rows = table.rows.map((row) => `${renderPeriod(row)}${row.period === 4 ? `<tr class="lunch-break"><th colspan="6">午休時間 <span>12:00–13:00</span></th></tr>` : ""}`).join("");
   return `<div class="mobile-day-picker" role="group" aria-label="選擇平日課表">${table.weekdays.map((day) => `<button type="button" data-action="select-schedule-day" data-weekday="${day}" class="${day === state.mobileScheduleDay ? "active" : ""}" aria-pressed="${day === state.mobileScheduleDay}">${weekLabel(day).replace("星期", "週")}</button>`).join("")}</div><div class="timetable-scroll"><table class="weekly-timetable" data-mobile-day="${state.mobileScheduleDay}"><thead><tr><th scope="col" class="period-heading">節次</th>${dayHeaders}</tr></thead><tbody>${rows}</tbody></table></div>`;
 }
 
+function studyPlanPanel(date) {
+  const plan = state.studyPlan?.date === date ? state.studyPlan.text : "";
+  const buttonText = state.studyPlanLoading
+    ? "正在整理課表…"
+    : (plan ? "重新產生建議" : "產生今日建議");
+  return `<section class="panel study-plan-card">
+    <div class="section-heading"><div><span class="eyebrow">GEMINI AI</span><h2>今日讀書建議</h2></div><span class="study-plan-icon" aria-hidden="true">✦</span></div>
+    ${plan ? `<p class="study-plan-copy">${escapeHtml(plan)}</p>` : `<p class="muted-copy">根據今天的課程和近期未完成事項，整理一份可執行的讀書建議。</p>`}
+    ${state.studyPlanError ? `<p class="study-plan-error" role="alert">${escapeHtml(state.studyPlanError)}</p>` : ""}
+    <button class="button button-secondary button-small" type="button" data-action="generate-study-plan" ${state.studyPlanLoading ? "disabled" : ""}>${buttonText}</button>
+    <p class="study-plan-disclosure">課表和近期未完成事項會傳送至 Gemini 產生建議。</p>
+  </section>`;
+}
+
+function countdownPreview(countdowns, date) {
+  return `<section class="panel countdown-panel"><div class="section-heading"><div><span class="eyebrow">COMING UP</span><h2>重要日子</h2></div><button class="icon-button" data-action="new-countdown" aria-label="新增事件倒數" type="button">＋</button></div>${countdowns.length ? `<div class="countdown-mini-list">${countdowns.map((item) => `<div class="countdown-mini"><div class="countdown-date-badge"><span>${formatShortDate(item.eventDate).split("/")[0]}</span><strong>${formatShortDate(item.eventDate).split("/")[1]}</strong></div><div class="countdown-mini-copy"><strong>${escapeHtml(item.titleSnapshot)}</strong><span>${escapeHtml(countdownLabel(item.eventDate, date))}</span></div></div>`).join("")}</div>` : `<div class="compact-empty">還沒有加入倒數的日子。</div>`}<button class="text-button countdown-all" data-route="countdowns">查看所有倒數 <span aria-hidden="true">→</span></button></section>`;
+}
+
 function renderHome() {
   const date = today();
   const courses = [...state.data.courses];
   const allItems = tasksByCourse(state.data.courseItems, state.data.courses);
-  const todayCourses = getWeekCourses(courses, date);
+  const currentWeekday = dateWeekday(date);
+  const now = currentTimeLabel();
+  const remainingTodayCourses = getWeekCourses(courses, date).filter((course) => Number(course.weekday) <= 5 && course.endTime > now);
+  const remainingWeekCourses = courses.filter((course) => Number(course.weekday) <= 5 && (Number(course.weekday) > currentWeekday || (Number(course.weekday) === currentWeekday && course.endTime > now)));
   const completeCount = allItems.filter((item) => item.completed).length;
   const pendingCount = allItems.length - completeCount;
   const countdowns = [...state.data.countdowns].sort((a, b) => a.eventDate.localeCompare(b.eventDate)).slice(0, 2);
@@ -166,21 +215,22 @@ function renderHome() {
   const quote = getDailyQuote(date);
   const weekTable = buildWeekTable(courses, date);
   return `<div class="page-content dashboard-content">
-    <div class="welcome-row"><div class="welcome-copy"><h1>本週課表</h1><p>${escapeHtml(state.user.displayName)}，這週有 ${courses.filter((course) => course.weekday <= 5).length} 堂課；今天 ${todayCourses.length} 堂，${pendingCount} 項待辦尚未完成。</p></div><div class="welcome-meta"><div><strong>${escapeHtml(formatDate(date))}</strong><span>${escapeHtml(currentWeekLabel(date, state.data.profile))}</span></div><details class="quick-create"><summary aria-label="新增課程或事項">＋</summary><div class="quick-create-menu"><button type="button" data-action="new-course">新增課程</button><button type="button" data-action="new-item">新增事項</button></div></details></div></div>
+    <div class="welcome-row"><div class="welcome-copy"><h1>本週課表</h1><p data-home-course-summary>${escapeHtml(state.user.displayName)}，這週還有 ${remainingWeekCourses.length} 堂課；今天剩 ${remainingTodayCourses.length} 堂，${pendingCount} 項待辦尚未完成。</p></div><div class="welcome-meta"><div><strong>${escapeHtml(formatDate(date))}</strong><span>${escapeHtml(currentWeekLabel(date, state.data.profile))}</span></div><details class="quick-create"><summary aria-label="新增課程或事項">＋</summary><div class="quick-create-menu"><button type="button" data-action="new-course">新增課程</button><button type="button" data-action="new-item">新增事項</button></div></details></div></div>
     <div class="dashboard-grid">
       <div class="dashboard-main-column">
-        <section class="panel timetable-panel"><div class="section-heading timetable-heading"><div><h2>每週固定課程</h2></div><button class="text-button" data-route="courses">課程管理 <span aria-hidden="true">→</span></button></div>
+        <section class="panel timetable-panel"><div class="section-heading timetable-heading"><span class="schedule-clock" data-current-time>現在 ${escapeHtml(currentTimeLabel())}</span><button class="text-button" data-route="courses">課程管理 <span aria-hidden="true">→</span></button></div>
           ${renderWeeklyTimetable(courses, state.data.courseItems, date)}
           ${courses.some((course) => course.weekday <= 5) ? "" : `<div class="timetable-empty-note">平日課表還是空的，點選空格的 ＋ 就能新增課程。</div>`}
         </section>
       </div>
       <aside class="dashboard-aside">${weatherPanel()}
+        ${studyPlanPanel(date)}
         <section class="panel horoscope-card"><div class="section-heading"><div><h2>今日星座運勢</h2></div><span class="daily-icon">✧</span></div>${horoscope ? `<span class="zodiac-pill">${escapeHtml(horoscope.sign)}</span><p class="daily-copy">${escapeHtml(horoscope.text)}</p><div class="source-line">資料來源：${escapeHtml(horoscope.source)}</div>` : `<p class="muted-copy">選擇星座，看看今天給你的提醒。</p><button class="text-button" data-route="settings">設定星座 <span aria-hidden="true">→</span></button>`}</section>
+        ${countdownPreview(countdowns, date)}
       </aside>
     </div>
-    <div class="dashboard-secondary"><section class="panel quote-card"><span class="eyebrow">今日一句</span><blockquote>${escapeHtml(quote.text)}</blockquote><div class="quote-attribution"><span>${escapeHtml(quote.author)}</span></div><div class="source-line">${escapeHtml(quote.rightsNote)}</div></section>
-      <section class="panel countdown-panel"><div class="section-heading"><div><span class="eyebrow">COMING UP</span><h2>重要日子</h2></div><button class="icon-button" data-action="new-countdown" aria-label="新增事件倒數" type="button">＋</button></div>${countdowns.length ? `<div class="countdown-mini-list">${countdowns.map((item) => `<div class="countdown-mini"><div class="countdown-date-badge"><span>${formatShortDate(item.eventDate).split("/")[0]}</span><strong>${formatShortDate(item.eventDate).split("/")[1]}</strong></div><div class="countdown-mini-copy"><strong>${escapeHtml(item.titleSnapshot)}</strong><span>${escapeHtml(countdownLabel(item.eventDate, date))}</span></div></div>`).join("")}</div>` : `<div class="compact-empty">還沒有加入倒數的日子。</div>`}<button class="text-button countdown-all" data-route="countdowns">查看所有倒數 <span aria-hidden="true">→</span></button></section></div>
-    <div class="privacy-note"><span>◈</span><p>登入由 Firebase Authentication 管理；課表與設定目前保存在此瀏覽器，尚未同步至雲端。</p></div>
+    <div class="dashboard-secondary"><section class="panel quote-card"><span class="eyebrow">今日一句</span><blockquote>${escapeHtml(quote.text)}</blockquote><div class="quote-attribution"><span>${escapeHtml(quote.author)}</span></div><div class="source-line">${escapeHtml(quote.rightsNote)}</div></section></div>
+    <div class="privacy-note"><span>◈</span><p>登入由 Firebase Authentication 管理；課表與設定已依帳號同步至 Firestore。</p></div>
     <div class="footer-note">DAYLINE <span>·</span> 給每個日常一點從容</div>
   </div>`;
 }
@@ -206,11 +256,14 @@ function renderCountdowns() {
 
 function renderSettings() {
   const profile = state.data.profile;
+  const weatherLocation = state.weatherLocationSelection || profile.weatherLocation || TAIWAN_CITIES[0];
+  const theme = profile.uiTheme === "night" ? "night" : "day";
   return `<div class="page-content settings-content"><div class="page-heading-row"><div><span class="eyebrow">PREFERENCES</span><h1>設定</h1><p>管理你的個人資料、天氣城市與每日內容偏好。</p></div></div><section class="panel settings-account"><div class="settings-avatar">${escapeHtml(state.user.initials)}</div><div><span class="eyebrow">目前登入帳號</span><h2>${escapeHtml(state.user.displayName)}</h2><p>${escapeHtml(state.user.email)}</p></div><span class="auth-badge"><i></i>Google 登入</span></section><form id="settings-form" class="settings-form">
-      <section class="panel settings-section"><div class="settings-section-title"><div class="settings-section-icon icon-weather">☼</div><div><h2>天氣城市</h2><p>選擇台灣城市，顯示當地今日天氣。</p></div></div><div class="field-block"><label class="field-label" for="weather-city">搜尋並選擇城市</label><input class="input" id="weather-city" name="city" list="city-options" placeholder="輸入城市名稱，例如：台北市" value="${escapeHtml(profile.weatherLocation?.label || "")}" autocomplete="off" required /><datalist id="city-options">${TAIWAN_CITIES.map((city) => `<option value="${escapeHtml(city.label)}"></option>`).join("")}</datalist><span class="field-hint">天氣使用前端模擬資料，不會呼叫外部服務。</span></div></section>
+      <section class="panel settings-section"><div class="settings-section-title"><div class="settings-section-icon">◐</div><div><h2>外觀模式</h2><p>切換日間或夜間顯示，會同步儲存到你的帳號。</p></div></div><div class="theme-control"><span class="theme-current-label">${theme === "night" ? "夜間模式" : "日間模式"}</span><button class="theme-toggle ${theme === "night" ? "is-night" : ""}" type="button" role="switch" aria-checked="${theme === "night"}" aria-label="切換日間與夜間模式" data-action="toggle-theme"><span></span></button></div></section>
+      <section class="panel settings-section"><div class="settings-section-title"><div class="settings-section-icon icon-weather">☼</div><div><h2>天氣地區</h2><p>搜尋台灣縣市、行政區或鄉鎮，顯示當地今日天氣。</p></div></div><div class="field-block weather-location-field"><label class="field-label" for="weather-city">搜尋地區</label><input class="input" id="weather-city" name="city" placeholder="輸入縣市或行政區，例如：台北市大安區" value="${escapeHtml(weatherLocation.label || "")}" autocomplete="off" required aria-controls="location-suggestions" aria-autocomplete="list" /><div class="location-suggestions" id="location-suggestions" role="listbox" aria-label="地區搜尋結果" hidden></div><span class="field-hint" id="selected-location-hint">目前地區：${escapeHtml(weatherLocation.label || "尚未選擇")}</span><span class="field-hint">地區搜尋使用 Open-Meteo 地理編碼服務；天氣資料目前採用示範資料。</span></div></section>
       <section class="panel settings-section"><div class="settings-section-title"><div class="settings-section-icon">▦</div><div><h2>學期週次</h2><p>以設定日期作為第 1 週起點，首頁會顯示目前週次。</p></div></div><div class="form-grid"><label class="field-block"><span class="field-label">第 1 週開始日期</span><input class="input" name="weekStartDate" type="date" required value="${escapeHtml(profile.weekStartDate || `${today().slice(0, 4)}-09-01`)}" /></label><label class="field-block"><span class="field-label">計算週數</span><input class="input" name="weekCount" type="number" min="1" max="53" required value="${Number(profile.weekCount) || 18}" /></label><span class="field-hint field-full">預設 9 月 1 日開始，共 18 週，涵蓋至 12 月底。</span></div></section>
       <section class="panel settings-section"><div class="settings-section-title"><div class="settings-section-icon icon-zodiac">✧</div><div><h2>星座運勢</h2><p>選填；未設定時，首頁會提供設定入口。</p></div></div><div class="field-block"><label class="field-label" for="zodiac-sign">你的星座</label><select class="input" id="zodiac-sign" name="zodiac"><option value="">略過，不設定星座</option>${ZODIAC_SIGNS.map((sign) => `<option value="${escapeHtml(sign)}" ${profile.zodiacSign === sign ? "selected" : ""}>${escapeHtml(sign)}</option>`).join("")}</select><span class="field-hint">運勢是依台灣日期顯示的示範內容。</span></div></section>
-      <section class="panel settings-section settings-about"><div><span class="eyebrow">ABOUT DAYLINE</span><h2>讓日常井然有序</h2><p>帳號由 Firebase Authentication 驗證；課表、事項與個人設定目前保存在這個瀏覽器。</p></div><div class="about-stamp">d.</div></section>
+      <section class="panel settings-section settings-about"><div><span class="eyebrow">ABOUT DAYLINE</span><h2>讓日常井然有序</h2><p>帳號由 Firebase Authentication 驗證；課表、事項與個人設定會同步至你的 Firestore 帳號空間。</p></div><div class="about-stamp">d.</div></section>
       <div class="settings-actions"><button class="button button-secondary" type="button" data-action="logout">登出 Google 帳號</button><button class="button button-primary" type="submit">儲存設定 <span aria-hidden="true">→</span></button></div>
     </form></div>`;
 }
@@ -306,7 +359,7 @@ function countdownForm(countdown = null) {
   if (countdown) form.dataset.id = countdown.id;
 }
 
-function saveDialogForm(form) {
+async function saveDialogForm(form) {
   const data = new FormData(form);
   if (!form.reportValidity()) return;
   try {
@@ -315,18 +368,18 @@ function saveDialogForm(form) {
       const endPeriod = Number(data.get("endPeriod"));
       const course = { id: form.dataset.id || undefined, title: data.get("title").trim(), weekday: Number(data.get("weekday")), startTime: periodStart(startPeriod), endTime: periodEnd(endPeriod), location: data.get("location").trim(), instructor: data.get("instructor").trim() || "" };
       if (course.endTime <= course.startTime) { dialogError("結束時間必須晚於開始時間。"); return; }
-      mockRepository.saveCourse(state.user.id, course);
-      closeDialog(); refreshData(); render(); showToast(form.dataset.id ? "課程已更新。" : "課程已建立。");
+      await mockRepository.saveCourse(state.user.id, course);
+      closeDialog(); await refreshData(); render(); showToast(form.dataset.id ? "課程已更新。" : "課程已建立。");
     } else if (form.dataset.kind === "item") {
       const item = { id: form.dataset.id || undefined, title: data.get("title").trim(), courseId: data.get("courseId"), type: data.get("type"), dueDate: data.get("dueDate"), completed: data.get("completed") === "true" };
       if (!item.title || !item.dueDate) { dialogError("請填寫事項名稱與截止日期。"); return; }
-      mockRepository.saveItem(state.user.id, item);
-      closeDialog(); refreshData(); render(); showToast(form.dataset.id ? "課程事項已更新。" : "課程事項已建立。");
+      await mockRepository.saveItem(state.user.id, item);
+      closeDialog(); await refreshData(); render(); showToast(form.dataset.id ? "課程事項已更新。" : "課程事項已建立。");
     } else if (form.dataset.kind === "countdown") {
       const countdown = { id: form.dataset.id || undefined, sourceType: "custom", sourceItemId: null, titleSnapshot: data.get("title").trim(), eventDate: data.get("eventDate") };
       if (!countdown.titleSnapshot || !countdown.eventDate) { dialogError("請填寫事件名稱與日期。"); return; }
-      mockRepository.saveCustomCountdown(state.user.id, countdown);
-      closeDialog(); refreshData(); render(); showToast(form.dataset.id ? "自訂事件已更新。" : "已加入事件倒數。");
+      await mockRepository.saveCustomCountdown(state.user.id, countdown);
+      closeDialog(); await refreshData(); render(); showToast(form.dataset.id ? "自訂事件已更新。" : "已加入事件倒數。");
     }
   } catch (error) { dialogError(error.message || "儲存失敗，請確認資料後重試。"); }
 }
@@ -362,6 +415,31 @@ async function handleClick(event) {
     signOutFirebase().catch((cause) => showToast(cause.message || "登出失敗，請重試。", "error")).finally(() => { button.disabled = false; });
     return;
   }
+  if (action === "toggle-theme") {
+    const nextTheme = state.data.profile.uiTheme === "night" ? "day" : "night";
+    button.disabled = true;
+    try {
+      await mockRepository.saveProfile(state.user.id, { uiTheme: nextTheme });
+      await refreshData();
+      render();
+      showToast(nextTheme === "night" ? "已切換至夜間模式。" : "已切換至日間模式。");
+    } finally {
+      button.disabled = false;
+    }
+    return;
+  }
+  if (action === "select-weather-location") {
+    const location = state.locationSearchResults[Number(button.dataset.index)];
+    if (!location) return;
+    state.weatherLocationSelection = location;
+    const input = viewRoot.querySelector("#weather-city");
+    const hint = viewRoot.querySelector("#selected-location-hint");
+    const suggestions = viewRoot.querySelector("#location-suggestions");
+    if (input) input.value = location.label;
+    if (hint) hint.textContent = `已選擇：${location.label}`;
+    if (suggestions) suggestions.hidden = true;
+    return;
+  }
   if (action === "new-course") { courseForm(null, button.dataset.weekday ? Number(button.dataset.weekday) : null); return; }
   if (action === "select-schedule-day") { state.mobileScheduleDay = Number(button.dataset.weekday); render(); return; }
   if (action === "edit-course") { courseForm(state.data.courses.find((course) => course.id === id)); return; }
@@ -371,38 +449,72 @@ async function handleClick(event) {
     const count = state.data.courseItems.filter((item) => item.courseId === id).length;
     const relatedCountdowns = state.data.countdowns.filter((item) => item.sourceType === "courseItem" && state.data.courseItems.some((task) => task.courseId === id && task.id === item.sourceItemId)).length;
     if (window.confirm(`確定刪除「${course.title}」？\n同時會刪除 ${count} 項課程事項及 ${relatedCountdowns} 項相關倒數。`)) {
-      mockRepository.deleteCourse(state.user.id, id); refreshData(); render(); showToast("課程及其相關資料已刪除。");
+      await mockRepository.deleteCourse(state.user.id, id); await refreshData(); render(); showToast("課程及其相關資料已刪除。");
     }
     return;
   }
   if (action === "new-item") { itemForm(null, button.dataset.courseId || ""); return; }
   if (action === "edit-item") { itemForm(state.data.courseItems.find((item) => item.id === id)); return; }
   if (action === "toggle-item") {
-    const completed = mockRepository.toggleItem(state.user.id, id); refreshData(); render(); showToast(completed ? "已標記完成。" : "已標記未完成。"); return;
+    const completed = await mockRepository.toggleItem(state.user.id, id); await refreshData(); render(); showToast(completed ? "已標記完成。" : "已標記未完成。"); return;
   }
   if (action === "delete-item") {
     const item = state.data.courseItems.find((record) => record.id === id);
-    if (item && window.confirm(`確定刪除「${item.title}」？如果有相關倒數，也會一起移除。`)) { mockRepository.deleteItem(state.user.id, id); refreshData(); render(); showToast("課程事項已刪除。"); }
+    if (item && window.confirm(`確定刪除「${item.title}」？如果有相關倒數，也會一起移除。`)) { await mockRepository.deleteItem(state.user.id, id); await refreshData(); render(); showToast("課程事項已刪除。"); }
     return;
   }
   if (action === "add-item-countdown") {
-    if (mockRepository.addItemCountdown(state.user.id, id)) showToast("已加入事件倒數。");
+    if (await mockRepository.addItemCountdown(state.user.id, id)) showToast("已加入事件倒數。");
     else showToast("這項事項已在倒數清單中。", "error");
-    refreshData(); render(); return;
+    await refreshData(); render(); return;
   }
-  if (action === "remove-item-countdown") { mockRepository.removeItemCountdown(state.user.id, id); refreshData(); render(); showToast("已移出倒數，課程事項仍保留。"); return; }
+  if (action === "remove-item-countdown") { await mockRepository.removeItemCountdown(state.user.id, id); await refreshData(); render(); showToast("已移出倒數，課程事項仍保留。"); return; }
   if (action === "new-countdown") { countdownForm(); return; }
   if (action === "edit-countdown") { countdownForm(state.data.countdowns.find((item) => item.id === id)); return; }
   if (action === "delete-countdown") {
     const item = state.data.countdowns.find((record) => record.id === id);
-    if (item && window.confirm(`確定刪除自訂事件「${item.titleSnapshot}」？`)) { mockRepository.deleteCustomCountdown(state.user.id, id); refreshData(); render(); showToast("自訂事件已刪除。"); }
+    if (item && window.confirm(`確定刪除自訂事件「${item.titleSnapshot}」？`)) { await mockRepository.deleteCustomCountdown(state.user.id, id); await refreshData(); render(); showToast("自訂事件已刪除。"); }
     return;
   }
   if (action === "weather-refresh") { refreshWeather(); return; }
   if (action === "weather-toggle") { state.weatherExpanded = !state.weatherExpanded; render(); return; }
+  if (action === "generate-study-plan") {
+    state.studyPlanLoading = true;
+    state.studyPlanError = "";
+    render();
+    try {
+      const date = today();
+      const todayWeekday = dateWeekday(date);
+      const courseTitles = new Map(state.data.courses.map((course) => [course.id, course.title]));
+      const courses = state.data.courses
+        .filter((course) => course.weekday === todayWeekday)
+        .sort((left, right) => left.startTime.localeCompare(right.startTime))
+        .map(({ title, startTime, endTime, location, instructor }) => ({ title, startTime, endTime, location, instructor }));
+      const upcomingItems = state.data.courseItems
+        .filter((item) => !item.completed && item.dueDate >= date && item.dueDate <= addDays(date, 6))
+        .sort((left, right) => left.dueDate.localeCompare(right.dueDate))
+        .slice(0, 40)
+        .map(({ title, type, dueDate, courseId }) => ({
+          title,
+          type: taskTypeLabels[type] || type,
+          dueDate,
+          courseTitle: courseTitles.get(courseId) || "未命名課程",
+        }));
+      const plan = await generateDailyStudyPlan({ date, courses, upcomingItems });
+      state.studyPlan = { date: plan.date, text: plan.text };
+    } catch (cause) {
+      state.studyPlanError = cause.message || "暫時無法產生讀書建議，請稍後再試。";
+    } finally {
+      state.studyPlanLoading = false;
+      if (state.route === "home") render();
+    }
+    return;
+  }
 }
 
-appShell.addEventListener("click", handleClick);
+appShell.addEventListener("click", (event) => {
+  handleClick(event).catch((cause) => showToast(cause.message || "雲端資料操作失敗，請重試。", "error"));
+});
 document.querySelector("#side-nav").addEventListener("click", (event) => {
   const button = event.target.closest("[data-route]");
   if (!button) return;
@@ -410,34 +522,97 @@ document.querySelector("#side-nav").addEventListener("click", (event) => {
   event.stopPropagation();
   navigate(button.dataset.route);
 });
-dialogRoot.addEventListener("click", handleClick);
+dialogRoot.addEventListener("click", (event) => {
+  handleClick(event).catch((cause) => showToast(cause.message || "雲端資料操作失敗，請重試。", "error"));
+});
 window.setInterval(() => {
   const now = currentTimeLabel();
   const weekday = String(todayWeekday());
+  const clock = document.querySelector("[data-current-time]");
+  if (clock) clock.textContent = `現在 ${now}`;
   document.querySelectorAll(".timetable-course[data-weekday]").forEach((card) => {
     const active = card.dataset.weekday === weekday && now >= card.dataset.startTime && now < card.dataset.endTime;
     card.classList.toggle("is-current-course", active);
+    const status = card.querySelector("[data-current-course-status]");
+    if (status) {
+      status.hidden = !active;
+      status.textContent = `上課中 · ${card.dataset.startTime}–${card.dataset.endTime} · 現在 ${now}`;
+    }
   });
+  const summary = document.querySelector("[data-home-course-summary]");
+  if (summary && state.data && state.user) {
+    const date = today();
+    const currentWeekday = dateWeekday(date);
+    const courses = state.data.courses;
+    const remainingToday = getWeekCourses(courses, date).filter((course) => Number(course.weekday) <= 5 && course.endTime > now).length;
+    const remainingWeek = courses.filter((course) => Number(course.weekday) <= 5 && (Number(course.weekday) > currentWeekday || (Number(course.weekday) === currentWeekday && course.endTime > now))).length;
+    const pending = state.data.courseItems.filter((item) => !item.completed).length;
+    summary.textContent = `${state.user.displayName}，這週還有 ${remainingWeek} 堂課；今天剩 ${remainingToday} 堂，${pending} 項待辦尚未完成。`;
+  }
+  applyAppearance();
 }, 60_000);
-viewRoot.addEventListener("submit", (event) => {
+viewRoot.addEventListener("input", (event) => {
+  if (event.target.id !== "weather-city") return;
+  state.weatherLocationSelection = null;
+  const suggestions = viewRoot.querySelector("#location-suggestions");
+  const hint = viewRoot.querySelector("#selected-location-hint");
+  const query = event.target.value.trim();
+  clearTimeout(locationSearchTimer);
+  locationSearchController?.abort();
+  if (hint) hint.textContent = "輸入並從搜尋結果選取地區。";
+  if (!suggestions) return;
+  if ([...query].length < 2) {
+    suggestions.hidden = true;
+    state.locationSearchResults = [];
+    return;
+  }
+  suggestions.hidden = false;
+  suggestions.innerHTML = `<div class="location-search-status">正在搜尋台灣地區…</div>`;
+  locationSearchTimer = setTimeout(async () => {
+    const controller = new AbortController();
+    locationSearchController = controller;
+    try {
+      const results = await searchTaiwanLocations(query, controller.signal);
+      if (controller.signal.aborted || viewRoot.querySelector("#weather-city") !== event.target) return;
+      const exactCities = TAIWAN_CITIES.filter((item) => item.label.includes(query));
+      const merged = [...results, ...exactCities].filter((item, index, all) => all.findIndex((candidate) => candidate.label === item.label) === index).slice(0, 10);
+      state.locationSearchResults = merged;
+      suggestions.innerHTML = merged.length
+        ? merged.map((item, index) => `<button type="button" class="location-option" role="option" aria-selected="false" data-action="select-weather-location" data-index="${index}"><strong>${escapeHtml(item.label)}</strong><span>${escapeHtml([item.admin1, item.admin2].filter(Boolean).join(" · ") || "台灣")}</span></button>`).join("")
+        : `<div class="location-search-status">找不到符合的地區，請試試其他縣市或行政區名稱。</div>`;
+    } catch (cause) {
+      if (cause.name === "AbortError") return;
+      suggestions.innerHTML = `<div class="location-search-status">地區搜尋暫時無法使用，請稍後再試。</div>`;
+    }
+  }, 260);
+});
+viewRoot.addEventListener("submit", async (event) => {
   if (event.target.id !== "settings-form") return;
   event.preventDefault();
   const data = new FormData(event.target);
-  const city = TAIWAN_CITIES.find((item) => item.label === data.get("city").trim());
-  if (!city) {
-    showToast("請從清單選擇一個台灣城市。", "error");
+  const enteredLocation = data.get("city").trim();
+  const city = state.weatherLocationSelection || (state.data.profile.weatherLocation?.label === enteredLocation ? state.data.profile.weatherLocation : null);
+  if (!city || city.label !== enteredLocation) {
+    showToast("請搜尋並從清單選擇一個台灣地區。", "error");
     document.querySelector("#weather-city")?.focus();
     return;
   }
-  mockRepository.saveProfile(state.user.id, { weatherLocation: { ...city }, zodiacSign: data.get("zodiac") || null, weekStartDate: data.get("weekStartDate"), weekCount: Number(data.get("weekCount")), timeZone: "Asia/Taipei" });
-  refreshData();
-  showToast("個人設定已儲存。");
-  navigate("home");
-  refreshWeather();
+  try {
+    const weatherLocation = { label: city.label, latitude: city.latitude, longitude: city.longitude };
+    await mockRepository.saveProfile(state.user.id, { weatherLocation, zodiacSign: data.get("zodiac") || null, weekStartDate: data.get("weekStartDate"), weekCount: Number(data.get("weekCount")), timeZone: "Asia/Taipei" });
+    await refreshData();
+    showToast("個人設定已儲存。");
+    navigate("home");
+    refreshWeather();
+  } catch (cause) {
+    showToast(cause.message || "雲端儲存失敗，請重試。", "error");
+  }
 });
 
 dialogRoot.addEventListener("submit", (event) => {
-  if (event.target.id === "dialog-form") saveDialogForm(event.target);
+  if (event.target.id === "dialog-form") saveDialogForm(event.target).catch((cause) => {
+    dialogError(cause.message || "雲端儲存失敗，請重試。");
+  });
 });
 document.addEventListener("keydown", (event) => {
   if (event.key === "Escape" && dialogRoot.querySelector(".dialog")) closeDialog();
@@ -448,7 +623,10 @@ if (!isFirebaseConfigured) {
 }
 loginView.hidden = false;
 subscribeToAuth((user) => {
-  if (user) startSession(user);
+  if (user) startSession(user).catch((cause) => {
+    clearSession();
+    showLoginError(cause.message || "無法載入 Firestore 資料，請確認 Firebase 專案設定。");
+  });
   else clearSession();
 }).catch((cause) => {
   clearSession();

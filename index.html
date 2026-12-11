@@ -6,7 +6,7 @@
     <meta name="theme-color" content="#f5f7f4" />
     <meta name="description" content="Dayline 課表與行程管理系統，快速掌握每日課程、事項、天氣與重要事件。" />
     <title>Dayline — 課表與行程管理</title>
-    <link rel="stylesheet" href="./css/styles.css?v=20261211firebaseauth" />
+    <link rel="stylesheet" href="./css/styles.css?v=20261211release" />
   </head>
   <body>
     <div id="login-view" class="login-screen" hidden>
@@ -17,7 +17,7 @@
         <h1>把每一天，<br />安排得剛剛好。</h1>
         <p class="login-copy">課表、課程進度和天氣，都在你每天打開的第一個畫面。</p>
         <button id="login-button" class="button button-primary button-google" type="button"><span class="google-g" aria-hidden="true">G</span>使用 Google 帳號登入</button>
-        <p class="demo-note"><span class="status-dot"></span><span id="auth-note">登入由 Firebase Authentication 管理；課表資料目前保存在此瀏覽器。</span></p>
+        <p class="demo-note"><span class="status-dot"></span><span id="auth-note">登入由 Firebase Authentication 管理；課表資料會同步至 Firestore。</span></p>
         <div id="login-error" class="form-error" role="alert" hidden></div>
       </main>
       <footer class="login-footer">DAYLINE <span>·</span> 讓日常井然有序</footer>
@@ -47,6 +47,6 @@
 
     <div id="dialog-root"></div>
     <div id="toast-region" class="toast-region" aria-live="polite" aria-atomic="true"></div>
-    <script type="module" src="./js/app.js?v=20261211firebaseauth"></script>
+    <script type="module" src="./js/app.js?v=20261211release"></script>
   </body>
 </html>

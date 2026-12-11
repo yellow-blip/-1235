@@ -1,6 +1,6 @@
 # Dayline 課表與行程管理系統
 
-依照《課表與行程管理系統 最終系統規格書》完成的原生 HTML、CSS 與 JavaScript ES modules 前端。Google 登入使用 Firebase Authentication；課表與設定目前使用瀏覽器本機儲存，天氣／每日內容仍為展示資料。
+原生 HTML、CSS 與 JavaScript ES modules 專案。使用 Firebase Authentication 登入、Cloud Firestore 同步使用者資料，並以 Firebase AI Logic 呼叫 Gemini 產生每日讀書建議。此專案不使用 Cloud Functions。
 
 ## 本機預覽
 
@@ -10,28 +10,46 @@
 npm start
 ```
 
-再開啟 <http://localhost:4173>。也可以直接執行 `py -3 -m http.server 4173`。
+再開啟 <http://localhost:4173>。
 
-## Firebase Google 登入設定
+## Firebase 設定
 
-1. 在 Firebase Console 建立或選擇專案，新增 Web app，複製 apiKey、authDomain、projectId、appId 到 js/firebase-config.js。
-2. 在 Firebase Console 的 Authentication > Sign-in method 啟用 Google provider，設定支援電子郵件。
-3. 在 Authentication > Settings > Authorized domains 加入開發網域 localhost。部署後也要加入正式網域。
-4. 以 npm start 開啟 http://localhost:4173，按「使用 Google 帳號登入」。
+此專案使用 Firebase 專案 `daymark-efc26`。Firebase Web app 設定在 `js/firebase-config.js`；Web API key 是公開的專案識別設定，資料安全由 Authentication 和 Firestore 規則負責。
 
-Firebase Web 設定會放在前端，這些值用來識別 Firebase 專案，不是伺服器密鑰。保護資料仍需為 Firestore／Storage 設定安全規則；未來自建 API 時，請用 Firebase Admin SDK 在伺服器端驗證 ID token。js/firebase-auth.js 的 getCurrentIdToken() 可取得目前登入使用者的 token。登入狀態由 Firebase SDK 持續管理。
+- Google provider 已啟用，授權網域包含 `localhost` 和 `yellow-blip.github.io`。
+- Firestore Standard 資料庫已建立於 `asia-east1`，安全規則已發布。每位登入者只能讀寫自己的使用者資料。
+- 首次登入時，瀏覽器已保存的課程、事項和倒數資料會遷移至 Firestore。
 
-Firebase JavaScript SDK 透過 gstatic CDN 載入，登入時需要網路連線。
+## Gemini 每日讀書建議
 
-登入後，現有課表資料以 Firebase UID 作為本機儲存命名空間；不同瀏覽器尚未同步資料。此階段尚未建立 Firestore 或獨立 API 後端。
+建議透過 Firebase AI Logic 的 Gemini Developer API 呼叫 `gemini-3.8-flash`，不需要 Cloud Functions 或自備 Gemini API key。設定 Firebase CLI 後執行：
 
-## 前端模組
+```powershell
+npx -y firebase-tools@latest login
+npx -y firebase-tools@latest use daymark-efc26
+npx -y firebase-tools@latest init ailogic
+```
+
+接著在 Firebase Console 的 App Check 為 Web app 設定 reCAPTCHA Enterprise，並把該 site key 填入 `js/firebase-config.js` 的 `appCheckConfig.recaptchaEnterpriseSiteKey`。目前此欄位尚未填入；完成 Firebase AI Logic 和 App Check 啟用後，登入者按下「今日讀書建議」即可把當天課表與七天內未完成事項送至 Gemini。畫面會提示這項資料用途。
+
+## 發布 GitHub Pages
+
+推送至 `main` 會觸發 GitHub Pages 的 `pages build and deployment` workflow：
+
+```powershell
+git push origin main
+```
+
+網站網址：<https://yellow-blip.github.io/-1235/>。
+
+## 主要檔案
 
 - `js/app.js`：畫面呈現、導覽、表單和互動流程。
-- `js/firebase-auth.js`：Firebase Authentication 初始化、Google 登入、登入狀態監聽及 ID token 存取。
-- `js/firebase-config.js`：Firebase Web app 設定範本。
-- `js/mock-repository.js`：以使用者 ID 分區的本機資料存取及課程關聯規則。
-- `js/mock-services.js`：模擬天氣、每日運勢、佳句與台灣城市資料。
+- `js/firebase-auth.js`：Firebase Authentication 與 Firestore SDK 初始化。
+- `js/firebase-repository.js`：個人資料、課程、事項與倒數的 Firestore 存取及舊資料遷移。
+- `js/firebase-ai.js`：Firebase AI Logic、App Check 與每日讀書建議。
+- `firestore.rules`：以 UID 隔離使用者資料並驗證欄位。
+- `js/mock-services.js`：展示用天氣、每日運勢、佳句與台灣城市資料。
 - `js/date-utils.js`：台北時區日期、到期與倒數計算。
 - `css/styles.css`：響應式版面、互動狀態及無障礙焦點樣式。
 

@@ -1,0 +1,187 @@
+rules_version = '2';
+
+// Prototype data model:
+// users/{uid}: document ID is the immutable Firebase Auth UID.
+//   displayName: string (0-100); email: string (0-254);
+//   photoURL: string (0-2048); weatherLocation: null or a map containing
+//     label (string 1-40), latitude (number -90..90), longitude (number -180..180);
+//   weekStartDate: string (YYYY-MM-DD); weekCount: integer (1-53);
+//   zodiacSign: null or one of the twelve listed signs; uiTheme (optional): day or night;
+//   timeZone: the fixed string Asia/Taipei;
+//   createdAt: ISO timestamp string, immutable; updatedAt: ISO timestamp string.
+// users/{uid}/courses/{courseId}: owner is fixed by the parent UID.
+//   title: string (1-80); weekday: integer (1-7);
+//   startTime/endTime: 24-hour HH:mm strings;
+//   location/instructor: strings (0-100);
+//   createdAt: ISO timestamp string, immutable; updatedAt: ISO timestamp string.
+// users/{uid}/courseItems/{itemId}: owner is fixed by the parent UID.
+//   courseId: string (1-150); title: string (1-80);
+//   type: assignment, exam, or todo; dueDate: YYYY-MM-DD string;
+//   completed: boolean; createdAt: ISO timestamp string, immutable;
+//   updatedAt: ISO timestamp string.
+// users/{uid}/countdowns/{countdownId}: owner is fixed by the parent UID.
+//   sourceType: custom or courseItem; sourceItemId: null or string;
+//   courseItem countdown IDs must equal courseItem-{sourceItemId};
+//   titleSnapshot: string (1-80); eventDate: YYYY-MM-DD string;
+//   createdAt: ISO timestamp string, immutable; updatedAt: ISO timestamp string.
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function owns(uid) {
+      return request.auth != null && request.auth.uid == uid;
+    }
+
+    function validIsoDate(value) {
+      return value is string && value.matches('^\\d{4}-\\d{2}-\\d{2}$');
+    }
+
+    function validIsoTime(value) {
+      return value is string && value.matches('^([01]\\d|2[0-3]):[0-5]\\d$');
+    }
+
+    function validTimestampText(value) {
+      return value is string && value.size() <= 40 &&
+        value.matches('^\\d{4}-\\d{2}-\\d{2}T.*');
+    }
+
+    function validLocation(value) {
+      return value == null || (
+        value is map &&
+        value.keys().hasOnly(['label', 'latitude', 'longitude']) &&
+        value.keys().hasAll(['label', 'latitude', 'longitude']) &&
+        value.label is string && value.label.size() > 0 && value.label.size() <= 40 &&
+        value.latitude is number && value.latitude >= -90 && value.latitude <= 90 &&
+        value.longitude is number && value.longitude >= -180 && value.longitude <= 180
+      );
+    }
+
+    function validUser(data) {
+      return data.keys().hasOnly([
+          'displayName', 'email', 'photoURL', 'weatherLocation',
+          'weekStartDate', 'weekCount', 'zodiacSign', 'uiTheme', 'timeZone',
+          'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasAll([
+          'displayName', 'email', 'photoURL', 'weatherLocation',
+          'weekStartDate', 'weekCount', 'zodiacSign', 'timeZone',
+          'createdAt', 'updatedAt'
+        ]) &&
+        data.displayName is string && data.displayName.size() <= 100 &&
+        data.email is string && data.email.size() <= 254 &&
+        data.photoURL is string && data.photoURL.size() <= 2048 &&
+        validLocation(data.weatherLocation) &&
+        validIsoDate(data.weekStartDate) &&
+        data.weekCount is int && data.weekCount >= 1 && data.weekCount <= 53 &&
+        (data.zodiacSign == null || (
+          data.zodiacSign is string &&
+          data.zodiacSign in [
+            '牡羊座', '金牛座', '雙子座', '巨蟹座', '獅子座', '處女座',
+            '天秤座', '天蠍座', '射手座', '摩羯座', '水瓶座', '雙魚座'
+          ]
+        )) &&
+        (!('uiTheme' in data) || data.uiTheme in ['day', 'night']) &&
+        data.timeZone == 'Asia/Taipei' &&
+        validTimestampText(data.createdAt) &&
+        validTimestampText(data.updatedAt);
+    }
+
+    function validCourse(data) {
+      return data.keys().hasOnly([
+          'title', 'weekday', 'startTime', 'endTime', 'location',
+          'instructor', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasAll([
+          'title', 'weekday', 'startTime', 'endTime', 'location',
+          'instructor', 'createdAt', 'updatedAt'
+        ]) &&
+        data.title is string && data.title.size() > 0 && data.title.size() <= 80 &&
+        data.weekday is int && data.weekday >= 1 && data.weekday <= 7 &&
+        validIsoTime(data.startTime) && validIsoTime(data.endTime) &&
+        data.location is string && data.location.size() <= 100 &&
+        data.instructor is string && data.instructor.size() <= 100 &&
+        validTimestampText(data.createdAt) &&
+        validTimestampText(data.updatedAt);
+    }
+
+    function validCourseItem(data) {
+      return data.keys().hasOnly([
+          'courseId', 'title', 'type', 'dueDate', 'completed',
+          'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasAll([
+          'courseId', 'title', 'type', 'dueDate', 'completed',
+          'createdAt', 'updatedAt'
+        ]) &&
+        data.courseId is string && data.courseId.size() > 0 && data.courseId.size() <= 150 &&
+        data.title is string && data.title.size() > 0 && data.title.size() <= 80 &&
+        data.type in ['assignment', 'exam', 'todo'] &&
+        validIsoDate(data.dueDate) &&
+        data.completed is bool &&
+        validTimestampText(data.createdAt) &&
+        validTimestampText(data.updatedAt);
+    }
+
+    function validCountdown(countdownId, data) {
+      return data.keys().hasOnly([
+          'sourceType', 'sourceItemId', 'titleSnapshot', 'eventDate',
+          'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasAll([
+          'sourceType', 'sourceItemId', 'titleSnapshot', 'eventDate',
+          'createdAt', 'updatedAt'
+        ]) &&
+        data.sourceType in ['custom', 'courseItem'] &&
+        (
+          (data.sourceType == 'custom' && data.sourceItemId == null) ||
+          (data.sourceType == 'courseItem' &&
+            data.sourceItemId is string && data.sourceItemId.size() > 0 && data.sourceItemId.size() <= 150 &&
+            countdownId == 'courseItem-' + data.sourceItemId)
+        ) &&
+        data.titleSnapshot is string &&
+        data.titleSnapshot.size() > 0 && data.titleSnapshot.size() <= 80 &&
+        validIsoDate(data.eventDate) &&
+        validTimestampText(data.createdAt) &&
+        validTimestampText(data.updatedAt);
+    }
+
+    match /users/{uid} {
+      allow read: if owns(uid);
+      allow create: if owns(uid) && validUser(request.resource.data);
+      allow update: if owns(uid) &&
+        validUser(request.resource.data) &&
+        request.resource.data.createdAt == resource.data.createdAt;
+      allow delete: if false;
+
+      match /courses/{courseId} {
+        allow read: if owns(uid);
+        allow create: if owns(uid) && validCourse(request.resource.data);
+        allow update: if owns(uid) &&
+          validCourse(request.resource.data) &&
+          request.resource.data.createdAt == resource.data.createdAt;
+        allow delete: if owns(uid);
+      }
+
+      match /courseItems/{itemId} {
+        allow read: if owns(uid);
+        allow create: if owns(uid) && validCourseItem(request.resource.data);
+        allow update: if owns(uid) &&
+          validCourseItem(request.resource.data) &&
+          request.resource.data.createdAt == resource.data.createdAt;
+        allow delete: if owns(uid);
+      }
+
+      match /countdowns/{countdownId} {
+        allow read: if owns(uid);
+        allow create: if owns(uid) && validCountdown(countdownId, request.resource.data);
+        allow update: if owns(uid) &&
+          validCountdown(countdownId, request.resource.data) &&
+          request.resource.data.createdAt == resource.data.createdAt;
+        allow delete: if owns(uid);
+      }
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
