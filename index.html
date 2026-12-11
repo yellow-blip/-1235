@@ -16,13 +16,8 @@
         <div class="eyebrow">YOUR DAY, IN RHYTHM</div>
         <h1>把每一天，<br />安排得剛剛好。</h1>
         <p class="login-copy">課表、課程進度和天氣，都在你每天打開的第一個畫面。</p>
-        <label class="field-label" for="demo-account">選擇示範帳號</label>
-        <select id="demo-account" class="input login-select">
-          <option value="demo-a">林以安 · 個人課表</option>
-          <option value="demo-b">陳子晴 · 空白課表</option>
-        </select>
-        <button id="login-button" class="button button-primary button-google" type="button"><span class="google-g" aria-hidden="true">G</span>以 Google 示範登入</button>
-        <p class="demo-note"><span class="status-dot"></span>展示模式 · 資料只保存在此瀏覽器</p>
+        <button id="login-button" class="button button-primary button-google" type="button"><span class="google-g" aria-hidden="true">G</span>使用 Google 帳號登入</button>
+        <p class="demo-note"><span class="status-dot"></span><span id="auth-note">登入由 Firebase Authentication 管理；課表資料目前保存在此瀏覽器。</span></p>
         <div id="login-error" class="form-error" role="alert" hidden></div>
       </main>
       <footer class="login-footer">DAYLINE <span>·</span> 讓日常井然有序</footer>

@@ -1,5 +1,6 @@
 import { addDays, countdownLabel, currentTimeLabel, dateWeekday, dayDifference, dueLabel, formatDate, formatShortDate, taipeiDate, todayWeekday, weekLabel } from "./date-utils.js?v=20261206dashboardfix";
-import { getDailyHoroscope, getDailyQuote, getMockWeather, mockAuth, TAIWAN_CITIES, ZODIAC_SIGNS } from "./mock-services.js?v=20261206dashboardfix";
+import { getDailyHoroscope, getDailyQuote, getMockWeather, TAIWAN_CITIES, ZODIAC_SIGNS } from "./mock-services.js?v=20261211firebaseauth";
+import { isFirebaseConfigured, signInWithGoogle, signOutFirebase, subscribeToAuth } from "./firebase-auth.js?v=20261211firebaseauth";
 import { getWeekCourses, mockRepository, tasksByCourse } from "./mock-repository.js?v=20261206dashboardfix";
 import { buildWeekTable, PERIODS, periodEnd, periodForEnd, periodForStart, periodStart } from "./timetable-utils.js?v=20261206dashboardfix";
 
@@ -43,8 +44,7 @@ function startSession(user) {
   if (state.data.profile.weatherLocation) refreshWeather();
 }
 
-function stopSession() {
-  mockAuth.signOut();
+function clearSession() {
   state.user = null;
   state.data = null;
   state.weather = null;
@@ -53,24 +53,28 @@ function stopSession() {
   loginView.hidden = false;
 }
 
+function showLoginError(message) {
+  const error = document.querySelector("#login-error");
+  error.textContent = message;
+  error.hidden = false;
+}
+
 document.querySelector("#login-button").addEventListener("click", async (event) => {
   const button = event.currentTarget;
   const error = document.querySelector("#login-error");
   button.disabled = true;
   error.hidden = true;
   try {
-    const user = await mockAuth.signIn(document.querySelector("#demo-account").value);
-    startSession(user);
+    await signInWithGoogle();
   } catch (cause) {
-    error.textContent = cause.message || "無法進入示範帳號，請重試。";
-    error.hidden = false;
+    showLoginError(cause.message || "Google 登入失敗，請確認 Firebase 設定後重試。");
   } finally { button.disabled = false; }
 });
 
 function render() {
   if (!state.user || !state.data) return;
   const { displayName, initials } = state.user;
-  document.querySelector("#user-mini").innerHTML = `<div class="user-avatar">${escapeHtml(initials)}</div><div class="user-mini-copy"><strong>${escapeHtml(displayName)}</strong><span>示範帳號</span></div><button class="icon-button user-logout" type="button" data-action="logout" aria-label="登出">↗</button>`;
+  document.querySelector("#user-mini").innerHTML = `<div class="user-avatar">${escapeHtml(initials)}</div><div class="user-mini-copy"><strong>${escapeHtml(displayName)}</strong><span>Google 帳號</span></div><button class="icon-button user-logout" type="button" data-action="logout" aria-label="登出">↗</button>`;
   document.querySelectorAll("[data-route]").forEach((button) => {
     button.classList.toggle("active", button.dataset.route === state.route);
     if (button.tagName === "BUTTON") button.setAttribute("aria-current", button.dataset.route === state.route ? "page" : "false");
@@ -176,7 +180,7 @@ function renderHome() {
     </div>
     <div class="dashboard-secondary"><section class="panel quote-card"><span class="eyebrow">今日一句</span><blockquote>${escapeHtml(quote.text)}</blockquote><div class="quote-attribution"><span>${escapeHtml(quote.author)}</span></div><div class="source-line">${escapeHtml(quote.rightsNote)}</div></section>
       <section class="panel countdown-panel"><div class="section-heading"><div><span class="eyebrow">COMING UP</span><h2>重要日子</h2></div><button class="icon-button" data-action="new-countdown" aria-label="新增事件倒數" type="button">＋</button></div>${countdowns.length ? `<div class="countdown-mini-list">${countdowns.map((item) => `<div class="countdown-mini"><div class="countdown-date-badge"><span>${formatShortDate(item.eventDate).split("/")[0]}</span><strong>${formatShortDate(item.eventDate).split("/")[1]}</strong></div><div class="countdown-mini-copy"><strong>${escapeHtml(item.titleSnapshot)}</strong><span>${escapeHtml(countdownLabel(item.eventDate, date))}</span></div></div>`).join("")}</div>` : `<div class="compact-empty">還沒有加入倒數的日子。</div>`}<button class="text-button countdown-all" data-route="countdowns">查看所有倒數 <span aria-hidden="true">→</span></button></section></div>
-    <div class="privacy-note"><span>◈</span><p>資料儲存在目前瀏覽器的示範空間，沒有連接 Firebase。</p></div>
+    <div class="privacy-note"><span>◈</span><p>登入由 Firebase Authentication 管理；課表與設定目前保存在此瀏覽器，尚未同步至雲端。</p></div>
     <div class="footer-note">DAYLINE <span>·</span> 給每個日常一點從容</div>
   </div>`;
 }
@@ -202,12 +206,12 @@ function renderCountdowns() {
 
 function renderSettings() {
   const profile = state.data.profile;
-  return `<div class="page-content settings-content"><div class="page-heading-row"><div><span class="eyebrow">PREFERENCES</span><h1>設定</h1><p>管理你的個人資料、天氣城市與每日內容偏好。</p></div></div><section class="panel settings-account"><div class="settings-avatar">${escapeHtml(state.user.initials)}</div><div><span class="eyebrow">目前登入帳號</span><h2>${escapeHtml(state.user.displayName)}</h2><p>${escapeHtml(state.user.email)}</p></div><span class="mock-badge"><i></i>示範帳號</span></section><form id="settings-form" class="settings-form">
+  return `<div class="page-content settings-content"><div class="page-heading-row"><div><span class="eyebrow">PREFERENCES</span><h1>設定</h1><p>管理你的個人資料、天氣城市與每日內容偏好。</p></div></div><section class="panel settings-account"><div class="settings-avatar">${escapeHtml(state.user.initials)}</div><div><span class="eyebrow">目前登入帳號</span><h2>${escapeHtml(state.user.displayName)}</h2><p>${escapeHtml(state.user.email)}</p></div><span class="auth-badge"><i></i>Google 登入</span></section><form id="settings-form" class="settings-form">
       <section class="panel settings-section"><div class="settings-section-title"><div class="settings-section-icon icon-weather">☼</div><div><h2>天氣城市</h2><p>選擇台灣城市，顯示當地今日天氣。</p></div></div><div class="field-block"><label class="field-label" for="weather-city">搜尋並選擇城市</label><input class="input" id="weather-city" name="city" list="city-options" placeholder="輸入城市名稱，例如：台北市" value="${escapeHtml(profile.weatherLocation?.label || "")}" autocomplete="off" required /><datalist id="city-options">${TAIWAN_CITIES.map((city) => `<option value="${escapeHtml(city.label)}"></option>`).join("")}</datalist><span class="field-hint">天氣使用前端模擬資料，不會呼叫外部服務。</span></div></section>
       <section class="panel settings-section"><div class="settings-section-title"><div class="settings-section-icon">▦</div><div><h2>學期週次</h2><p>以設定日期作為第 1 週起點，首頁會顯示目前週次。</p></div></div><div class="form-grid"><label class="field-block"><span class="field-label">第 1 週開始日期</span><input class="input" name="weekStartDate" type="date" required value="${escapeHtml(profile.weekStartDate || `${today().slice(0, 4)}-09-01`)}" /></label><label class="field-block"><span class="field-label">計算週數</span><input class="input" name="weekCount" type="number" min="1" max="53" required value="${Number(profile.weekCount) || 18}" /></label><span class="field-hint field-full">預設 9 月 1 日開始，共 18 週，涵蓋至 12 月底。</span></div></section>
       <section class="panel settings-section"><div class="settings-section-title"><div class="settings-section-icon icon-zodiac">✧</div><div><h2>星座運勢</h2><p>選填；未設定時，首頁會提供設定入口。</p></div></div><div class="field-block"><label class="field-label" for="zodiac-sign">你的星座</label><select class="input" id="zodiac-sign" name="zodiac"><option value="">略過，不設定星座</option>${ZODIAC_SIGNS.map((sign) => `<option value="${escapeHtml(sign)}" ${profile.zodiacSign === sign ? "selected" : ""}>${escapeHtml(sign)}</option>`).join("")}</select><span class="field-hint">運勢是依台灣日期顯示的示範內容。</span></div></section>
-      <section class="panel settings-section settings-about"><div><span class="eyebrow">ABOUT DAYLINE</span><h2>讓日常井然有序</h2><p>目前為前端展示階段，所有資料透過模擬服務保存在這個瀏覽器。</p></div><div class="about-stamp">d.</div></section>
-      <div class="settings-actions"><button class="button button-secondary" type="button" data-action="logout">登出示範帳號</button><button class="button button-primary" type="submit">儲存設定 <span aria-hidden="true">→</span></button></div>
+      <section class="panel settings-section settings-about"><div><span class="eyebrow">ABOUT DAYLINE</span><h2>讓日常井然有序</h2><p>帳號由 Firebase Authentication 驗證；課表、事項與個人設定目前保存在這個瀏覽器。</p></div><div class="about-stamp">d.</div></section>
+      <div class="settings-actions"><button class="button button-secondary" type="button" data-action="logout">登出 Google 帳號</button><button class="button button-primary" type="submit">儲存設定 <span aria-hidden="true">→</span></button></div>
     </form></div>`;
 }
 
@@ -353,7 +357,11 @@ async function handleClick(event) {
   const createMenu = button.closest(".quick-create");
   if (createMenu) { createMenu.open = false; createMenu.querySelector("summary")?.focus({ preventScroll: true }); }
   if (action === "close-dialog") { closeDialog(); return; }
-  if (action === "logout") { stopSession(); return; }
+  if (action === "logout") {
+    button.disabled = true;
+    signOutFirebase().catch((cause) => showToast(cause.message || "登出失敗，請重試。", "error")).finally(() => { button.disabled = false; });
+    return;
+  }
   if (action === "new-course") { courseForm(null, button.dataset.weekday ? Number(button.dataset.weekday) : null); return; }
   if (action === "select-schedule-day") { state.mobileScheduleDay = Number(button.dataset.weekday); render(); return; }
   if (action === "edit-course") { courseForm(state.data.courses.find((course) => course.id === id)); return; }
@@ -435,7 +443,15 @@ document.addEventListener("keydown", (event) => {
   if (event.key === "Escape" && dialogRoot.querySelector(".dialog")) closeDialog();
 });
 
-const current = mockAuth.currentUser();
-if (current) startSession(current);
-else loginView.hidden = false;
+if (!isFirebaseConfigured) {
+  document.querySelector("#auth-note").textContent = "請先填入 js/firebase-config.js 的 Firebase Web app 設定，再啟用 Google 登入。";
+}
+loginView.hidden = false;
+subscribeToAuth((user) => {
+  if (user) startSession(user);
+  else clearSession();
+}).catch((cause) => {
+  clearSession();
+  showLoginError(cause.message || "無法連線 Firebase Authentication，請檢查網路與專案設定。");
+});
 

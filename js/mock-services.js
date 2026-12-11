@@ -1,10 +1,5 @@
 import { addDays, currentTimeLabel, taipeiDate } from "./date-utils.js";
 
-export const DEMO_ACCOUNTS = [
-  { id: "demo-a", displayName: "林以安", email: "yi-an.lin@example.demo", initials: "安" },
-  { id: "demo-b", displayName: "陳子晴", email: "tzu-ching.chen@example.demo", initials: "晴" },
-];
-
 export const TAIWAN_CITIES = [
   { label: "台北市", latitude: 25.033, longitude: 121.5654 },
   { label: "新北市", latitude: 25.0169, longitude: 121.4628 },
@@ -20,22 +15,6 @@ export const TAIWAN_CITIES = [
 ];
 
 export const ZODIAC_SIGNS = ["牡羊座", "金牛座", "雙子座", "巨蟹座", "獅子座", "處女座", "天秤座", "天蠍座", "射手座", "摩羯座", "水瓶座", "雙魚座"];
-
-const sessionKey = "dayline.mock.session";
-export const mockAuth = {
-  currentUser() {
-    const id = sessionStorage.getItem(sessionKey);
-    return DEMO_ACCOUNTS.find((account) => account.id === id) || null;
-  },
-  async signIn(accountId) {
-    await new Promise((resolve) => setTimeout(resolve, 180));
-    const account = DEMO_ACCOUNTS.find((item) => item.id === accountId);
-    if (!account) throw new Error("找不到這個示範帳號，請重新選擇。");
-    sessionStorage.setItem(sessionKey, account.id);
-    return account;
-  },
-  signOut() { sessionStorage.removeItem(sessionKey); },
-};
 
 export async function getMockWeather(location, now = new Date()) {
   await new Promise((resolve) => setTimeout(resolve, 280));
