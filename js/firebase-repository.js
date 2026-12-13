@@ -1,4 +1,4 @@
-import { getFirebase } from "./firebase-auth.js?v=20261213weather";
+import { getFirebase } from "./firebase-auth.js?v=20261213themefix";
 
 const makeId = () => globalThis.crypto?.randomUUID?.() || ("id-" + Date.now() + "-" + Math.random().toString(16).slice(2));
 const nowIso = () => new Date().toISOString();
@@ -59,7 +59,7 @@ function normalizedProfile(existing, user) {
     weekStartDate: existing?.weekStartDate || base.weekStartDate,
     weekCount: Number(existing?.weekCount) || 18,
     zodiacSign: existing?.zodiacSign || null,
-    uiTheme: existing?.uiTheme === "night" ? "night" : "auto",
+    uiTheme: ["auto", "day", "night"].includes(existing?.uiTheme) ? existing.uiTheme : "auto",
     timeZone: existing?.timeZone || "Asia/Taipei",
     createdAt: existing?.createdAt || base.createdAt,
     updatedAt: nowIso(),

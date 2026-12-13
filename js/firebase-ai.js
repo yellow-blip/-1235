@@ -1,5 +1,5 @@
-import { appCheckConfig } from "./firebase-config.js?v=20261213weather";
-import { getFirebase } from "./firebase-auth.js?v=20261213weather";
+import { appCheckConfig } from "./firebase-config.js?v=20261213themefix";
+import { getFirebase } from "./firebase-auth.js?v=20261213themefix";
 
 const sdkBase = "https://www.gstatic.com/firebasejs/13.5.0";
 let modelPromise;

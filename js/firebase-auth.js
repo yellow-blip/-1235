@@ -1,4 +1,4 @@
-import { appCheckConfig, firebaseConfig, isFirebaseConfigured } from "./firebase-config.js?v=20261213weather";
+import { appCheckConfig, firebaseConfig, isFirebaseConfigured } from "./firebase-config.js?v=20261213themefix";
 
 const sdkBase = "https://www.gstatic.com/firebasejs/13.5.0";
 let firebasePromise;
