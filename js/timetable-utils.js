@@ -26,15 +26,28 @@ function periodIndexForTime(time, isEnd = false) {
 export function periodForStart(time) { return periodIndexForTime(time) + 1; }
 export function periodForEnd(time) { return periodIndexForTime(time, true) + 1; }
 
-/** Build the five weekday columns and ten ordered schedule slots for the home timetable. */
+/** Build the seven weekly columns and ten ordered schedule slots for the home timetable. */
 export function buildWeekTable(courses, referenceDate) {
   const weekday = dateWeekday(referenceDate);
   const monday = addDays(referenceDate, 1 - weekday);
-  const weekdays = [1, 2, 3, 4, 5];
+  const weekdays = [1, 2, 3, 4, 5, 6, 7];
   const days = weekdays.map((day) => ({ weekday: day, date: addDays(monday, day - 1) }));
   const sortedCourses = new Map(weekdays.map((day) => [day,
     courses.filter((course) => Number(course.weekday) === day).sort((a, b) => a.startTime.localeCompare(b.startTime)),
   ]));
+  const overlaps = new Set();
+  for (const dayCourses of sortedCourses.values()) {
+    for (let left = 0; left < dayCourses.length; left += 1) {
+      for (let right = left + 1; right < dayCourses.length; right += 1) {
+        const first = dayCourses[left];
+        const second = dayCourses[right];
+        if (first.startTime < second.endTime && second.startTime < first.endTime) {
+          overlaps.add(first.id);
+          overlaps.add(second.id);
+        }
+      }
+    }
+  }
   const occupiedUntil = new Map(weekdays.map((day) => [day, 0]));
   const rows = Array.from({ length: PERIODS.length }, (_, index) => ({
     period: index + 1,
@@ -50,9 +63,9 @@ export function buildWeekTable(courses, referenceDate) {
           .sort((a, b) => a - b)[0];
         const beforeNextClass = nextClassPeriod === undefined ? naturalLast : Math.min(naturalLast, nextClassPeriod - 1);
         const beforeLunch = index < 4 && beforeNextClass >= 4 ? 3 : beforeNextClass;
-        return { ...course, spanPeriods: Math.max(1, beforeLunch - index + 1) };
+        return { ...course, spanPeriods: overlaps.has(course.id) ? 1 : Math.max(1, beforeLunch - index + 1) };
       });
-      if (courseSpans.length === 1) occupiedUntil.set(day, index + courseSpans[0].spanPeriods);
+      if (courseSpans.length === 1 && !overlaps.has(courseSpans[0].id)) occupiedUntil.set(day, index + courseSpans[0].spanPeriods);
       return { weekday: day, courses: courseSpans, skip: false };
     }),
   }));

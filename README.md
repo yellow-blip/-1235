@@ -1,6 +1,6 @@
 # Dayline 課表與行程管理系統
 
-原生 HTML、CSS 與 JavaScript ES modules 專案。使用 Firebase Authentication 登入、Cloud Firestore 同步使用者資料，並以 Firebase AI Logic 呼叫 Gemini 產生每日讀書建議。此專案不使用 Cloud Functions。
+原生 HTML、CSS 與 JavaScript ES modules 專案。使用 Firebase Authentication 登入、Cloud Firestore 同步使用者資料，使用 Open-Meteo 顯示即時天氣，並以 Firebase AI Logic 呼叫 Gemini 產生每日讀書建議。外觀可依目前天氣與台北時間呈現，並可在設定中選擇自動或固定日／夜模式。此專案不使用 Cloud Functions。
 
 ## 本機預覽
 
@@ -49,8 +49,8 @@ git push origin main
 - `js/firebase-repository.js`：個人資料、課程、事項與倒數的 Firestore 存取及舊資料遷移。
 - `js/firebase-ai.js`：Firebase AI Logic、App Check 與每日讀書建議。
 - `firestore.rules`：以 UID 隔離使用者資料並驗證欄位。
-- `js/mock-services.js`：展示用天氣、每日運勢、佳句與台灣城市資料。
+- `js/mock-services.js`：Open-Meteo 地區搜尋與即時預報、30 分鐘快取，以及標示為示範內容的每日運勢與佳句。
 - `js/date-utils.js`：台北時區日期、到期與倒數計算。
 - `css/styles.css`：響應式版面、互動狀態及無障礙焦點樣式。
 
-每日運勢、佳句及天氣畫面均標示為展示資料；文字為示範文案，不代表實際預報、占星資訊或引用來源。
+每日運勢與佳句為示範文案，不代表占星資訊或外部作品引用；天氣會連線 Open-Meteo，30 分鐘快取，網路中斷時可顯示上次成功資料。

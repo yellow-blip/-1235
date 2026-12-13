@@ -6,7 +6,7 @@ rules_version = '2';
 //   photoURL: string (0-2048); weatherLocation: null or a map containing
 //     label (string 1-40), latitude (number -90..90), longitude (number -180..180);
 //   weekStartDate: string (YYYY-MM-DD); weekCount: integer (1-53);
-//   zodiacSign: null or one of the twelve listed signs; uiTheme (optional): day or night;
+//   zodiacSign: null or one of the twelve listed signs; uiTheme (optional): auto, day, or night;
 //   timeZone: the fixed string Asia/Taipei;
 //   createdAt: ISO timestamp string, immutable; updatedAt: ISO timestamp string.
 // users/{uid}/courses/{courseId}: owner is fixed by the parent UID.
@@ -15,10 +15,9 @@ rules_version = '2';
 //   location/instructor: strings (0-100);
 //   createdAt: ISO timestamp string, immutable; updatedAt: ISO timestamp string.
 // users/{uid}/courseItems/{itemId}: owner is fixed by the parent UID.
-//   courseId: string (1-150); title: string (1-80);
+//   courseId: existing course ID; title: string (1-80);
 //   type: assignment, exam, or todo; dueDate: YYYY-MM-DD string;
-//   completed: boolean; createdAt: ISO timestamp string, immutable;
-//   updatedAt: ISO timestamp string.
+//   completed: boolean; notes (optional): string (0-500); createdAt/updatedAt: ISO timestamp.
 // users/{uid}/countdowns/{countdownId}: owner is fixed by the parent UID.
 //   sourceType: custom or courseItem; sourceItemId: null or string;
 //   courseItem countdown IDs must equal courseItem-{sourceItemId};
@@ -79,7 +78,7 @@ service cloud.firestore {
             '天秤座', '天蠍座', '射手座', '摩羯座', '水瓶座', '雙魚座'
           ]
         )) &&
-        (!('uiTheme' in data) || data.uiTheme in ['day', 'night']) &&
+        (!('uiTheme' in data) || data.uiTheme in ['auto', 'day', 'night']) &&
         data.timeZone == 'Asia/Taipei' &&
         validTimestampText(data.createdAt) &&
         validTimestampText(data.updatedAt);
@@ -96,16 +95,16 @@ service cloud.firestore {
         ]) &&
         data.title is string && data.title.size() > 0 && data.title.size() <= 80 &&
         data.weekday is int && data.weekday >= 1 && data.weekday <= 7 &&
-        validIsoTime(data.startTime) && validIsoTime(data.endTime) &&
+        validIsoTime(data.startTime) && validIsoTime(data.endTime) && data.endTime > data.startTime &&
         data.location is string && data.location.size() <= 100 &&
         data.instructor is string && data.instructor.size() <= 100 &&
         validTimestampText(data.createdAt) &&
         validTimestampText(data.updatedAt);
     }
 
-    function validCourseItem(data) {
+    function validCourseItem(uid, data) {
       return data.keys().hasOnly([
-          'courseId', 'title', 'type', 'dueDate', 'completed',
+          'courseId', 'title', 'type', 'dueDate', 'completed', 'notes',
           'createdAt', 'updatedAt'
         ]) &&
         data.keys().hasAll([
@@ -113,10 +112,12 @@ service cloud.firestore {
           'createdAt', 'updatedAt'
         ]) &&
         data.courseId is string && data.courseId.size() > 0 && data.courseId.size() <= 150 &&
+        exists(/databases/$(database)/documents/users/$(uid)/courses/$(data.courseId)) &&
         data.title is string && data.title.size() > 0 && data.title.size() <= 80 &&
         data.type in ['assignment', 'exam', 'todo'] &&
         validIsoDate(data.dueDate) &&
         data.completed is bool &&
+        (!('notes' in data) || (data.notes is string && data.notes.size() <= 500)) &&
         validTimestampText(data.createdAt) &&
         validTimestampText(data.updatedAt);
     }
@@ -163,9 +164,9 @@ service cloud.firestore {
 
       match /courseItems/{itemId} {
         allow read: if owns(uid);
-        allow create: if owns(uid) && validCourseItem(request.resource.data);
+        allow create: if owns(uid) && validCourseItem(uid, request.resource.data);
         allow update: if owns(uid) &&
-          validCourseItem(request.resource.data) &&
+          validCourseItem(uid, request.resource.data) &&
           request.resource.data.createdAt == resource.data.createdAt;
         allow delete: if owns(uid);
       }

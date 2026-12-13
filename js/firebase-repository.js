@@ -1,4 +1,4 @@
-import { getFirebase } from "./firebase-auth.js?v=20261211release";
+import { getFirebase } from "./firebase-auth.js?v=20261213weather";
 
 const makeId = () => globalThis.crypto?.randomUUID?.() || ("id-" + Date.now() + "-" + Math.random().toString(16).slice(2));
 const nowIso = () => new Date().toISOString();
@@ -17,7 +17,7 @@ function emptyData(user) {
       weekStartDate: now.slice(0, 4) + "-09-01",
       weekCount: 18,
       zodiacSign: null,
-      uiTheme: "day",
+      uiTheme: "auto",
       timeZone: "Asia/Taipei",
       createdAt: now,
       updatedAt: now,
@@ -59,7 +59,7 @@ function normalizedProfile(existing, user) {
     weekStartDate: existing?.weekStartDate || base.weekStartDate,
     weekCount: Number(existing?.weekCount) || 18,
     zodiacSign: existing?.zodiacSign || null,
-    uiTheme: existing?.uiTheme === "night" ? "night" : "day",
+    uiTheme: existing?.uiTheme === "night" ? "night" : "auto",
     timeZone: existing?.timeZone || "Asia/Taipei",
     createdAt: existing?.createdAt || base.createdAt,
     updatedAt: nowIso(),
