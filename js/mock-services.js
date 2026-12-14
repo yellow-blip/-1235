@@ -137,16 +137,50 @@ export async function getWeather(location, { now = new Date(), force = false, si
   }
 }
 
-const horoscopeCopy = [
-  "今天適合把心思放回手邊的小事。穩穩完成一件事，就已經向前走了一步。",
-  "留一點空白給意外的好消息。新的想法，可能從一次輕鬆的對話裡冒出來。",
-  "需要做決定時，先確認什麼對你最重要。理清順序，答案會慢慢清楚。",
-  "今天的節奏不必和別人一樣。照顧好自己的步調，反而能走得更遠。",
-];
-export function getDailyHoroscope(sign, date = taipeiDate()) {
-  if (!sign) return null;
-  const index = ([...`${sign}${date}`].reduce((sum, char) => sum + char.charCodeAt(0), 0)) % horoscopeCopy.length;
-  return { date, sign, text: horoscopeCopy[index], source: "Dayline 示範運勢資料", sourceUrl: "./js/mock-services.js" };
+let dailyHoroscopeIndexPromise;
+
+export function loadDailyHoroscopeIndex() {
+  if (!dailyHoroscopeIndexPromise) {
+    dailyHoroscopeIndexPromise = fetch(new URL("../data/horoscope-by-date.json", import.meta.url))
+      .then((response) => {
+        if (!response.ok) throw new Error(`運勢資料載入失敗（HTTP ${response.status}）。`);
+        return response.json();
+      })
+      .then((index) => {
+        if (index?.version !== 1 || index?._meta?.timezone !== "Asia/Taipei" || typeof index?._meta?.source !== "string" || typeof index?._meta?.sourceUrl !== "string") {
+          throw new Error("運勢資料格式不正確。");
+        }
+        const sourceUrl = new URL(index._meta.sourceUrl);
+        if (sourceUrl.protocol !== "https:") throw new Error("運勢資料來源網址必須使用 HTTPS。");
+        for (const [date, signs] of Object.entries(index)) {
+          if (date === "version" || date === "_meta") continue;
+          if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !signs || typeof signs !== "object") throw new Error("運勢資料包含無效日期。");
+          if (ZODIAC_SIGNS.some((sign) => typeof signs[sign] !== "string" || !signs[sign].trim())) {
+            throw new Error(`${date} 的十二星座資料不完整。`);
+          }
+        }
+        return index;
+      })
+      .catch((error) => {
+        dailyHoroscopeIndexPromise = null;
+        throw error;
+      });
+  }
+  return dailyHoroscopeIndexPromise;
+}
+
+export function getDailyHoroscope(index, sign, date = taipeiDate()) {
+  if (!sign) return { status: "unconfigured", date };
+  const text = index?.[date]?.[sign];
+  if (typeof text !== "string" || !text.trim()) return { status: "missing", date, sign };
+  return {
+    status: "available",
+    date,
+    sign,
+    text,
+    source: index._meta.source,
+    sourceUrl: index._meta.sourceUrl,
+  };
 }
 
 const demoQuotes = [

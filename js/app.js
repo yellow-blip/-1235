@@ -1,5 +1,5 @@
 import { addDays, countdownLabel, currentTimeLabel, dateWeekday, dayDifference, dueLabel, formatDate, formatShortDate, taipeiDate, todayWeekday, weekLabel } from "./date-utils.js?v=20261213themefix";
-import { getDailyHoroscope, getDailyQuote, getWeather, searchTaiwanLocations, TAIWAN_CITIES, ZODIAC_SIGNS } from "./mock-services.js?v=20261213themefix";
+import { getDailyHoroscope, getDailyQuote, getWeather, loadDailyHoroscopeIndex, searchTaiwanLocations, TAIWAN_CITIES, ZODIAC_SIGNS } from "./mock-services.js?v=20261214horoscope";
 import { isFirebaseConfigured, signInWithGoogle, signOutFirebase, subscribeToAuth } from "./firebase-auth.js?v=20261213themefix";
 import { tasksByCourse } from "./mock-repository.js?v=20261213themefix";
 import { firestoreRepository as mockRepository } from "./firebase-repository.js?v=20261213themefix";
@@ -13,7 +13,7 @@ const dialogRoot = document.querySelector("#dialog-root");
 const toastRegion = document.querySelector("#toast-region");
 const routeTitles = { home: "今日總覽", courses: "課程管理", tasks: "課程事項", countdowns: "事件倒數", settings: "設定" };
 const taskTypeLabels = { assignment: "作業", exam: "考試", todo: "待辦" };
-const state = { user: null, data: null, route: "home", weather: null, weatherLoading: false, weatherError: "", weatherExpanded: false, studyPlan: null, studyPlanLoading: false, studyPlanError: "", weatherLocationSelection: null, locationSearchResults: [] };
+const state = { user: null, data: null, route: "home", weather: null, weatherLoading: false, weatherError: "", weatherExpanded: false, horoscopeIndex: null, horoscopeLoading: false, horoscopeError: "", studyPlan: null, studyPlanLoading: false, studyPlanError: "", weatherLocationSelection: null, locationSearchResults: [] };
 state.mobileScheduleDay = todayWeekday();
 let lastFocusedElement = null;
 let toastTimer;
@@ -58,18 +58,36 @@ async function startSession(user) {
   document.querySelector("#auth-note").textContent = "正在從 Firestore 載入你的資料…";
   state.data = await mockRepository.connect(user);
   if (state.user?.id !== user.id) return;
+  state.horoscopeIndex = null;
+  state.horoscopeError = "";
+  state.horoscopeLoading = true;
   state.route = "home";
   state.weather = null;
   state.weatherError = "";
   loginView.hidden = true;
   appShell.hidden = false;
   render();
+  loadDailyHoroscopeIndex()
+    .then((index) => {
+      if (state.user?.id === user.id) state.horoscopeIndex = index;
+    })
+    .catch(() => {
+      if (state.user?.id === user.id) state.horoscopeError = "運勢資料暫時無法載入，請確認網路後重試。";
+    })
+    .finally(() => {
+      if (state.user?.id !== user.id) return;
+      state.horoscopeLoading = false;
+      if (state.route === "home") render();
+    });
   if (state.data.profile.weatherLocation) refreshWeather();
 }
 
 function clearSession() {
   state.user = null;
   state.data = null;
+  state.horoscopeIndex = null;
+  state.horoscopeError = "";
+  state.horoscopeLoading = false;
   state.studyPlan = null;
   state.studyPlanError = "";
   state.studyPlanLoading = false;
@@ -207,6 +225,24 @@ function countdownPreview(countdowns, date) {
   return `<section class="panel countdown-panel"><div class="section-heading"><div><span class="eyebrow">COMING UP</span><h2>重要日子</h2></div><button class="icon-button" data-action="new-countdown" aria-label="新增事件倒數" type="button">＋</button></div>${countdowns.length ? `<div class="countdown-mini-list">${countdowns.map((item) => `<div class="countdown-mini"><div class="countdown-date-badge"><span>${formatShortDate(item.eventDate).split("/")[0]}</span><strong>${formatShortDate(item.eventDate).split("/")[1]}</strong></div><div class="countdown-mini-copy"><strong>${escapeHtml(item.titleSnapshot)}</strong><span>${escapeHtml(countdownLabel(item.eventDate, date))}</span></div></div>`).join("")}</div>` : `<div class="compact-empty">還沒有加入倒數的日子。</div>`}<button class="text-button countdown-all" data-route="countdowns">查看所有倒數 <span aria-hidden="true">→</span></button></section>`;
 }
 
+function horoscopePanel(date) {
+  const sign = state.data.profile.zodiacSign;
+  const horoscope = getDailyHoroscope(state.horoscopeIndex, sign, date);
+  let content;
+  if (horoscope.status === "unconfigured") {
+    content = `<p class="muted-copy">選擇星座，看看今天給你的提醒。</p><button class="text-button" data-route="settings">設定星座 <span aria-hidden="true">→</span></button>`;
+  } else if (state.horoscopeLoading) {
+    content = `<p class="muted-copy" role="status">正在載入今日運勢資料…</p>`;
+  } else if (state.horoscopeError) {
+    content = `<p class="muted-copy" role="status">${escapeHtml(state.horoscopeError)}</p><button class="text-button" type="button" data-action="retry-horoscope">重新載入 <span aria-hidden="true">↻</span></button>`;
+  } else if (horoscope.status === "missing") {
+    content = `<span class="zodiac-pill">${escapeHtml(sign)}</span><p class="daily-copy">${escapeHtml(date)} 尚未提供運勢資料。</p><div class="source-line">沒有其他日期的內容可供替代。</div>`;
+  } else {
+    content = `<span class="zodiac-pill">${escapeHtml(horoscope.sign)}</span><p class="daily-copy">${escapeHtml(horoscope.text)}</p><div class="source-line">${escapeHtml(horoscope.date)} · 示範文案：${escapeHtml(horoscope.source)} · <a href="${escapeHtml(horoscope.sourceUrl)}" target="_blank" rel="noreferrer">查看來源</a></div>`;
+  }
+  return `<section class="panel horoscope-card"><div class="section-heading"><div><h2>今日星座運勢</h2></div><span class="daily-icon">✧</span></div>${content}</section>`;
+}
+
 function renderHome() {
   const date = today();
   const courses = [...state.data.courses];
@@ -218,7 +254,6 @@ function renderHome() {
   const todayPending = todayItems.length - todayCompleted;
   const remainingWeekCourses = courses.filter((course) => Number(course.weekday) > currentWeekday || (Number(course.weekday) === currentWeekday && course.endTime > now));
   const countdowns = [...state.data.countdowns].sort((a, b) => a.eventDate.localeCompare(b.eventDate)).slice(0, 2);
-  const horoscope = getDailyHoroscope(state.data.profile.zodiacSign, date);
   const quote = getDailyQuote(date);
   return `<div class="page-content dashboard-content">
     <div class="welcome-row"><div class="welcome-copy"><h1>本週課表</h1><p data-home-course-summary>${escapeHtml(state.user.displayName)}，今天有 ${todayCourses.length} 堂課；今日事項 ${todayCompleted} 項已完成、${todayPending} 項未完成；本週還有 ${remainingWeekCourses.length} 堂課。</p></div><div class="welcome-meta"><div><strong>${escapeHtml(formatDate(date))}</strong><span>${escapeHtml(currentWeekLabel(date, state.data.profile))}</span></div><details class="quick-create"><summary aria-label="新增課程或事項">＋</summary><div class="quick-create-menu"><button type="button" data-action="new-course">新增課程</button><button type="button" data-action="new-item">新增事項</button></div></details></div></div>
@@ -231,7 +266,7 @@ function renderHome() {
       </div>
       <aside class="dashboard-aside">${weatherPanel()}
         ${studyPlanPanel(date)}
-        <section class="panel horoscope-card"><div class="section-heading"><div><h2>今日星座運勢</h2></div><span class="daily-icon">✧</span></div>${horoscope ? `<span class="zodiac-pill">${escapeHtml(horoscope.sign)}</span><p class="daily-copy">${escapeHtml(horoscope.text)}</p><div class="source-line">${escapeHtml(horoscope.date)} · 示範文案：${escapeHtml(horoscope.source)} · <a href="${escapeHtml(horoscope.sourceUrl)}" target="_blank" rel="noreferrer">查看來源</a></div>` : `<p class="muted-copy">選擇星座，看看今天給你的提醒。</p><button class="text-button" data-route="settings">設定星座 <span aria-hidden="true">→</span></button>`}</section>
+        ${horoscopePanel(date)}
         ${countdownPreview(countdowns, date)}
       </aside>
     </div>
@@ -458,6 +493,20 @@ async function handleClick(event) {
   if (action === "logout") {
     button.disabled = true;
     signOutFirebase().catch((cause) => showToast(cause.message || "登出失敗，請重試。", "error")).finally(() => { button.disabled = false; });
+    return;
+  }
+  if (action === "retry-horoscope") {
+    state.horoscopeLoading = true;
+    state.horoscopeError = "";
+    render();
+    try {
+      state.horoscopeIndex = await loadDailyHoroscopeIndex();
+    } catch {
+      state.horoscopeError = "運勢資料暫時無法載入，請確認網路後重試。";
+    } finally {
+      state.horoscopeLoading = false;
+      if (state.route === "home") render();
+    }
     return;
   }
   if (action === "toggle-theme") {

@@ -27,6 +27,7 @@ jobs:
           mkdir -p "$RUNNER_TEMP/dayline-site"
           cp index.html "$RUNNER_TEMP/dayline-site/"
           cp -R css js "$RUNNER_TEMP/dayline-site/"
+          cp -R data "$RUNNER_TEMP/dayline-site/"
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v3
         with:
