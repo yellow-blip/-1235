@@ -4,7 +4,7 @@ import { isFirebaseConfigured, signInWithGoogle, signOutFirebase, subscribeToAut
 import { tasksByCourse } from "./mock-repository.js?v=20261213themefix";
 import { firestoreRepository as mockRepository } from "./firebase-repository.js?v=20261213themefix";
 import { generateDailyStudyPlan } from "./firebase-ai.js?v=20261213themefix";
-import { buildWeekTable, periodEnd, periodStart } from "./timetable-utils.js?v=20261213themefix";
+import { buildWeekTable, PERIODS, periodEnd, periodStart } from "./timetable-utils.js?v=20261213themefix";
 
 const loginView = document.querySelector("#login-view");
 const appShell = document.querySelector("#app-shell");
@@ -245,7 +245,7 @@ function renderCourses() {
   return `<div class="page-content"><div class="page-heading-row"><div><span class="eyebrow">WEEKLY RHYTHM</span><h1>課程管理</h1><p>整理每週固定課表，讓下一堂課一目瞭然。</p></div><button class="button button-primary" data-action="new-course"><span class="plus">＋</span>新增課程</button></div><section class="panel management-panel"><div class="list-toolbar"><div><strong>每週課程</strong><span class="toolbar-subtitle">${courses.length} 堂課</span></div><span class="weeknote">時間以 24 小時制呈現</span></div>${courses.length ? `<div class="course-table">${courses.map((course) => {
     const count = state.data.courseItems.filter((item) => item.courseId === course.id).length;
     return `<article class="course-list-row"><span class="weekday-badge">${escapeHtml(weekLabel(course.weekday).replace("星期", "週"))}</span><div class="course-list-time">${escapeHtml(course.startTime)}<span>–</span>${escapeHtml(course.endTime)}</div><div class="course-list-copy"><strong>${escapeHtml(course.title)}</strong><span>${escapeHtml(course.location)}${course.instructor ? ` <i class="sub-dot">·</i> ${escapeHtml(course.instructor)}` : ""}</span></div><span class="course-item-count">${count} 項</span><div class="row-actions"><button class="icon-button" data-action="edit-course" data-id="${escapeHtml(course.id)}" aria-label="編輯${escapeHtml(course.title)}" type="button">✎</button><button class="icon-button danger-icon" data-action="delete-course" data-id="${escapeHtml(course.id)}" aria-label="刪除${escapeHtml(course.title)}" type="button">×</button></div></article>`;
-  }).join("")}</div>` : `<div class="empty-state empty-state-large"><span class="empty-icon">▦</span><h3>開始建立你的課表</h3><p>加入每週固定課程，首頁會自動整理今天的上課時間。</p><button class="button button-primary" data-action="new-course">新增第一堂課</button></div>`}</section><div class="info-banner"><span>i</span><p>時間重疊的課程仍可儲存，系統會在新增或編輯時提醒你確認。</p></div></div>`;
+  }).join("")}</div>` : `<div class="empty-state empty-state-large"><span class="empty-icon">▦</span><h3>開始建立你的課表</h3><p>加入每週固定課程，首頁會自動整理今天的上課時間。</p><button class="button button-primary" data-action="new-course">新增第一堂課</button></div>`}</section><div class="info-banner"><span>i</span><p>新增課程請選擇開始與結束節次；系統會阻止建立與既有課程時段重疊的課程。</p></div></div>`;
 }
 
 function renderTasks() {
@@ -279,7 +279,6 @@ function openDialog(title, content, submitLabel = "儲存") {
   dialogRoot.querySelector(".dialog-backdrop").addEventListener("click", (event) => { if (event.target === event.currentTarget) closeDialog(); });
   dialogRoot.querySelector("#dialog-form").addEventListener("submit", (event) => event.preventDefault());
   dialogRoot.querySelector("#dialog-form").addEventListener("input", () => dialogError(""));
-  dialogRoot.querySelector("#dialog-form").addEventListener("change", updateOverlapHint);
   dialogRoot.querySelector(".dialog").addEventListener("keydown", (event) => {
     if (event.key !== "Tab") return;
     const focusable = [...dialogRoot.querySelectorAll("button:not([disabled]), input:not([disabled]), select:not([disabled])")];
@@ -301,22 +300,58 @@ function dialogError(message) {
   error.hidden = !message;
 }
 
+function closestPeriod(time, boundaryIndex) {
+  if (!time) return 1;
+  const [hours, minutes] = time.split(":").map(Number);
+  const target = hours * 60 + minutes;
+  return PERIODS.reduce((closest, period, index) => {
+    const [periodHours, periodMinutes] = period[boundaryIndex].split(":").map(Number);
+    const distance = Math.abs(periodHours * 60 + periodMinutes - target);
+    return distance < closest.distance ? { period: index + 1, distance } : closest;
+  }, { period: 1, distance: Infinity }).period;
+}
+
+function coursePeriodOptions(startPeriod, selectedPeriod = Number(startPeriod)) {
+  const firstPeriod = Number(startPeriod);
+  const lastPeriod = firstPeriod <= 4 ? 4 : PERIODS.length;
+  return PERIODS.slice(firstPeriod - 1, lastPeriod).map(([, end], index) => {
+    const period = firstPeriod + index;
+    return `<option value="${period}" ${period === Number(selectedPeriod) ? "selected" : ""}>第 ${period} 節（${periodStart(period)}–${end}）</option>`;
+  }).join("");
+}
+
 function courseForm(course = null, preferredWeekday = null) {
   const source = course || {};
   const weekday = source.weekday || preferredWeekday || todayWeekday();
+  const startPeriod = source.startTime ? closestPeriod(source.startTime, 0) : 2;
+  const lastPeriod = startPeriod <= 4 ? 4 : PERIODS.length;
+  const endPeriod = source.endTime
+    ? Math.min(lastPeriod, Math.max(startPeriod, closestPeriod(source.endTime, 1)))
+    : startPeriod;
   openDialog(course ? "編輯課程" : "新增每週課程", `<div class="form-grid">
     <label class="field-block field-full"><span class="field-label">課程名稱 <b>*</b></span><input class="input" name="title" maxlength="60" required value="${escapeHtml(source.title || "")}" placeholder="例如：服務設計" /></label>
     <label class="field-block"><span class="field-label">星期 <b>*</b></span><select class="input" name="weekday" required>${[1, 2, 3, 4, 5, 6, 7].map((day) => `<option value="${day}" ${Number(weekday) === day ? "selected" : ""}>${weekLabel(day)}</option>`).join("")}</select></label>
     <label class="field-block"><span class="field-label">教室 <b>*</b></span><input class="input" name="location" maxlength="60" required value="${escapeHtml(source.location || "")}" placeholder="例如：設計大樓 302" /></label>
-    <label class="field-block"><span class="field-label">開始時間 <b>*</b></span><input class="input" name="startTime" type="time" step="300" required value="${escapeHtml(source.startTime || "09:00")}" /></label>
-    <label class="field-block"><span class="field-label">結束時間 <b>*</b></span><input class="input" name="endTime" type="time" step="300" required value="${escapeHtml(source.endTime || "10:00")}" /></label>
+    <label class="field-block"><span class="field-label">開始節次 <b>*</b></span><select class="input" name="startPeriod" required>${PERIODS.map(([, end], index) => { const period = index + 1; return `<option value="${period}" ${period === startPeriod ? "selected" : ""}>第 ${period} 節（${periodStart(period)}–${end}）</option>`; }).join("")}</select></label>
+    <label class="field-block"><span class="field-label">結束節次 <b>*</b></span><select class="input" name="endPeriod" required>${coursePeriodOptions(startPeriod, endPeriod)}</select></label>
     <label class="field-block field-full"><span class="field-label">授課教師 <span class="optional-label">選填</span></span><input class="input" name="instructor" maxlength="50" value="${escapeHtml(source.instructor || "")}" placeholder="教師姓名" /></label>
-    <div class="field-full overlap-note" id="overlap-note" hidden></div>
+    <div class="field-full overlap-note" id="overlap-note" role="alert" hidden></div>
   </div>`, course ? "儲存課程" : "建立課程");
   const form = dialogRoot.querySelector("#dialog-form");
   form.dataset.kind = "course";
   if (course) form.dataset.id = course.id;
-  form.addEventListener("change", updateOverlapHint);
+  form.addEventListener("change", (event) => {
+    dialogError("");
+    if (event.target.name === "startPeriod") {
+      const endSelect = form.elements.endPeriod;
+      const currentEnd = Number(endSelect.value);
+      const newStart = Number(form.elements.startPeriod.value);
+      const lastPeriod = newStart <= 4 ? 4 : PERIODS.length;
+      const newEnd = Math.min(lastPeriod, Math.max(newStart, currentEnd));
+      endSelect.innerHTML = coursePeriodOptions(newStart, newEnd);
+    }
+    updateOverlapHint();
+  });
   updateOverlapHint();
 }
 
@@ -324,12 +359,13 @@ function updateOverlapHint() {
   const form = dialogRoot.querySelector('#dialog-form[data-kind="course"]');
   if (!form) return;
   const weekday = Number(form.elements.weekday.value);
-  const start = form.elements.startTime.value;
-  const end = form.elements.endTime.value;
+  const start = periodStart(form.elements.startPeriod.value);
+  const end = periodEnd(form.elements.endPeriod.value);
   const collisions = state.data.courses.filter((course) => course.id !== form.dataset.id && Number(course.weekday) === weekday && start && end && start < course.endTime && end > course.startTime);
   const note = dialogRoot.querySelector("#overlap-note");
   if (collisions.length) {
-    note.innerHTML = `<strong>時段重疊提醒</strong><span>${escapeHtml(weekLabel(weekday))}與以下課程重疊：</span><ul>${collisions.map((course) => `<li>${escapeHtml(course.title)} · ${escapeHtml(course.startTime)}–${escapeHtml(course.endTime)}</li>`).join("")}</ul><span>確認後仍可儲存。</span>`;
+    const isCreating = !form.dataset.id;
+    note.innerHTML = `<strong>${isCreating ? "無法新增：課程時段重疊" : "時段重疊提醒"}</strong><span>${escapeHtml(weekLabel(weekday))}與以下課程重疊：</span><ul>${collisions.map((course) => `<li>${escapeHtml(course.title)} · ${escapeHtml(course.startTime)}–${escapeHtml(course.endTime)}</li>`).join("")}</ul><span>${isCreating ? "請更換星期或節次；重疊課程不會建立。" : "請確認修改後的課程時間。"}</span>`;
     note.hidden = false;
   } else note.hidden = true;
 }
@@ -364,8 +400,19 @@ async function saveDialogForm(form) {
   if (!form.reportValidity()) return;
   try {
     if (form.dataset.kind === "course") {
-      const course = { id: form.dataset.id || undefined, title: data.get("title").trim(), weekday: Number(data.get("weekday")), startTime: data.get("startTime"), endTime: data.get("endTime"), location: data.get("location").trim(), instructor: data.get("instructor").trim() || "" };
-      if (course.endTime <= course.startTime) { dialogError("結束時間必須晚於開始時間。"); return; }
+      const startPeriod = Number(data.get("startPeriod"));
+      const endPeriod = Number(data.get("endPeriod"));
+      if (endPeriod < startPeriod) { dialogError("結束節次不可早於開始節次。"); return; }
+      const course = { id: form.dataset.id || undefined, title: data.get("title").trim(), weekday: Number(data.get("weekday")), startTime: periodStart(startPeriod), endTime: periodEnd(endPeriod), location: data.get("location").trim(), instructor: data.get("instructor").trim() || "" };
+      const collisions = state.data.courses.filter((savedCourse) => savedCourse.id !== course.id && Number(savedCourse.weekday) === course.weekday && course.startTime < savedCourse.endTime && course.endTime > savedCourse.startTime);
+      if (!course.id && collisions.length) {
+        updateOverlapHint();
+        const names = collisions.map((savedCourse) => savedCourse.title).join("、");
+        const message = `課程時段與「${names}」重疊，無法新增。請更換星期或節次。`;
+        dialogError(message);
+        showToast("課程時段重疊，無法新增。", "error");
+        return;
+      }
       await mockRepository.saveCourse(state.user.id, course);
       closeDialog(); await refreshData(); render(); showToast(form.dataset.id ? "課程已更新。" : "課程已建立。");
     } else if (form.dataset.kind === "item") {
