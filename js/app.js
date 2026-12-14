@@ -268,10 +268,10 @@ function renderHome() {
   const remainingWeekCourses = courses.filter((course) => Number(course.weekday) > currentWeekday || (Number(course.weekday) === currentWeekday && course.endTime > now));
   const countdowns = [...state.data.countdowns].sort((a, b) => a.eventDate.localeCompare(b.eventDate)).slice(0, 2);
   return `<div class="page-content dashboard-content">
-    <div class="welcome-row"><div class="welcome-copy"><h1>本週課表</h1><p data-home-course-summary>${escapeHtml(state.user.displayName)}，今天有 ${todayCourses.length} 堂課；今日事項 ${todayCompleted} 項已完成、${todayPending} 項未完成；本週還有 ${remainingWeekCourses.length} 堂課。</p></div><div class="welcome-meta"><div><strong>${escapeHtml(formatDate(date))}</strong><span>${escapeHtml(currentWeekLabel(date, state.data.profile))}</span></div><details class="quick-create"><summary aria-label="新增課程或事項">＋</summary><div class="quick-create-menu"><button type="button" data-action="new-course">新增課程</button><button type="button" data-action="new-item">新增事項</button></div></details></div></div>
+    <div class="welcome-row"><div class="welcome-copy"><h1>本週課表</h1><p data-home-course-summary>${escapeHtml(state.user.displayName)}，今天有 ${todayCourses.length} 堂課；今日事項 ${todayCompleted} 項已完成、${todayPending} 項未完成；本週還有 ${remainingWeekCourses.length} 堂課。</p></div><div class="welcome-meta"><time class="schedule-clock" data-current-time aria-label="現在時間">${escapeHtml(now)}</time><div><strong>${escapeHtml(formatDate(date))}</strong><span>${escapeHtml(currentWeekLabel(date, state.data.profile))}</span></div><details class="quick-create"><summary aria-label="新增課程或事項">＋</summary><div class="quick-create-menu"><button type="button" data-action="new-course">新增課程</button><button type="button" data-action="new-item">新增事項</button></div></details></div></div>
     <div class="dashboard-grid">
       <div class="dashboard-main-column">
-        <section class="panel timetable-panel"><div class="section-heading timetable-heading"><span class="schedule-clock" data-current-time>現在 ${escapeHtml(currentTimeLabel())}</span><button class="text-button" data-route="courses">課程管理 <span aria-hidden="true">→</span></button></div>
+        <section class="panel timetable-panel"><div class="section-heading timetable-heading"><button class="text-button" data-route="courses">課程管理 <span aria-hidden="true">→</span></button></div>
           ${renderWeeklyTimetable(courses, state.data.courseItems, date)}
           ${courses.length ? "" : `<div class="timetable-empty-note">課表還是空的，點選空格的 ＋ 就能新增課程。</div>`}
         </section>
@@ -616,7 +616,10 @@ window.setInterval(() => {
   const now = currentTimeLabel();
   const weekday = String(todayWeekday());
   const clock = document.querySelector("[data-current-time]");
-  if (clock) clock.textContent = `現在 ${now}`;
+  if (clock) {
+    clock.textContent = now;
+    clock.setAttribute("aria-label", `現在時間 ${now}`);
+  }
   document.querySelectorAll(".timetable-course[data-weekday]").forEach((card) => {
     const active = card.dataset.weekday === weekday && now >= card.dataset.startTime && now < card.dataset.endTime;
     card.classList.toggle("is-current-course", active);
