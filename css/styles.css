@@ -724,6 +724,8 @@ body[data-theme="night"] .weekly-timetable tbody th { border-color: #34473a; col
 body[data-theme="night"] .weekly-timetable thead th, body[data-theme="night"] .weekly-timetable thead th.is-today { border-color: #34473a; color: #d1ded4; background: #25352a; }
 body[data-theme="night"] .timetable-course { border-left-color: #83ad8c; background: #2a3c30; }
 body[data-theme="night"] .timetable-course h3, body[data-theme="night"] .timetable-room, body[data-theme="night"] .timetable-instructor, body[data-theme="night"] .timetable-task { color: #d7e3d9; }
+body[data-theme="night"] .weekly-timetable tbody tr .timetable-course { border-left-color: #8fbe98; background: #2b4232; }
+body[data-theme="night"] .weekly-timetable tbody tr .timetable-course h3 { color: #f1f6f2; }
 body[data-theme="night"] .is-current-course { outline-color: #eab261; background: #493b27 !important; }
 body[data-theme="night"] .course-span-badge { color: #d6ead8; background: #39513e; }
 body[data-theme="night"] .dashboard-aside .quote-card, body[data-theme="night"] .quote-card { background: #26372c; }
