@@ -1,5 +1,5 @@
 import { addDays, countdownLabel, currentTimeLabel, dateWeekday, dayDifference, dueLabel, formatDate, formatShortDate, taipeiDate, todayWeekday, weekLabel } from "./date-utils.js?v=20261213themefix";
-import { getDailyHoroscope, getDailyQuote, getWeather, loadDailyHoroscopeIndex, searchTaiwanLocations, TAIWAN_CITIES, ZODIAC_SIGNS } from "./mock-services.js?v=20261214horoscope";
+import { getDailyHoroscope, getDailyQuote, getWeather, loadDailyHoroscopeIndex, loadDailyQuoteIndex, searchTaiwanLocations, TAIWAN_CITIES, ZODIAC_SIGNS } from "./mock-services.js?v=20261214dailyquote";
 import { isFirebaseConfigured, signInWithGoogle, signOutFirebase, subscribeToAuth } from "./firebase-auth.js?v=20261213themefix";
 import { tasksByCourse } from "./mock-repository.js?v=20261213themefix";
 import { firestoreRepository as mockRepository } from "./firebase-repository.js?v=20261213themefix";
@@ -13,7 +13,7 @@ const dialogRoot = document.querySelector("#dialog-root");
 const toastRegion = document.querySelector("#toast-region");
 const routeTitles = { home: "今日總覽", courses: "課程管理", tasks: "課程事項", countdowns: "事件倒數", settings: "設定" };
 const taskTypeLabels = { assignment: "作業", exam: "考試", todo: "待辦" };
-const state = { user: null, data: null, route: "home", weather: null, weatherLoading: false, weatherError: "", weatherExpanded: false, horoscopeIndex: null, horoscopeLoading: false, horoscopeError: "", studyPlan: null, studyPlanLoading: false, studyPlanError: "", weatherLocationSelection: null, locationSearchResults: [] };
+const state = { user: null, data: null, route: "home", weather: null, weatherLoading: false, weatherError: "", weatherExpanded: false, horoscopeIndex: null, horoscopeLoading: false, horoscopeError: "", quoteIndex: null, quoteLoading: false, quoteError: "", studyPlan: null, studyPlanLoading: false, studyPlanError: "", weatherLocationSelection: null, locationSearchResults: [] };
 state.mobileScheduleDay = todayWeekday();
 let lastFocusedElement = null;
 let toastTimer;
@@ -61,6 +61,9 @@ async function startSession(user) {
   state.horoscopeIndex = null;
   state.horoscopeError = "";
   state.horoscopeLoading = true;
+  state.quoteIndex = null;
+  state.quoteError = "";
+  state.quoteLoading = true;
   state.route = "home";
   state.weather = null;
   state.weatherError = "";
@@ -79,6 +82,18 @@ async function startSession(user) {
       state.horoscopeLoading = false;
       if (state.route === "home") render();
     });
+  loadDailyQuoteIndex()
+    .then((index) => {
+      if (state.user?.id === user.id) state.quoteIndex = index;
+    })
+    .catch(() => {
+      if (state.user?.id === user.id) state.quoteError = "佳句資料暫時無法載入，請確認網路後重試。";
+    })
+    .finally(() => {
+      if (state.user?.id !== user.id) return;
+      state.quoteLoading = false;
+      if (state.route === "home") render();
+    });
   if (state.data.profile.weatherLocation) refreshWeather();
 }
 
@@ -88,6 +103,9 @@ function clearSession() {
   state.horoscopeIndex = null;
   state.horoscopeError = "";
   state.horoscopeLoading = false;
+  state.quoteIndex = null;
+  state.quoteError = "";
+  state.quoteLoading = false;
   state.studyPlan = null;
   state.studyPlanError = "";
   state.studyPlanLoading = false;
@@ -243,6 +261,21 @@ function horoscopePanel(date) {
   return `<section class="panel horoscope-card"><div class="section-heading"><div><h2>今日星座運勢</h2></div><span class="daily-icon">✧</span></div>${content}</section>`;
 }
 
+function quotePanel(date) {
+  const quote = getDailyQuote(state.quoteIndex, date);
+  let content;
+  if (state.quoteLoading) {
+    content = `<p class="muted-copy" role="status">正在載入今日佳句…</p>`;
+  } else if (state.quoteError) {
+    content = `<p class="muted-copy" role="status">${escapeHtml(state.quoteError)}</p><button class="text-button" type="button" data-action="retry-quote">重新載入 <span aria-hidden="true">↻</span></button>`;
+  } else if (quote.status === "missing") {
+    content = `<p class="muted-copy">${escapeHtml(date)} 尚未提供佳句。</p><div class="source-line">沒有其他日期的內容可供替代。</div>`;
+  } else {
+    content = `<blockquote tabindex="0" aria-label="今日佳句，可水平捲動閱讀">${escapeHtml(quote.text)}</blockquote><div class="quote-attribution"><span>${escapeHtml(quote.author)}</span><span>${escapeHtml(quote.work)}</span></div><div class="source-line">${escapeHtml(quote.date)} · ${escapeHtml(quote.rightsNote)} · <a href="${escapeHtml(quote.sourceUrl)}" target="_blank" rel="noreferrer">查看來源</a></div>`;
+  }
+  return `<section class="panel quote-card"><span class="eyebrow">今日一句 · ${escapeHtml(date)}</span>${content}</section>`;
+}
+
 function renderHome() {
   const date = today();
   const courses = [...state.data.courses];
@@ -254,7 +287,6 @@ function renderHome() {
   const todayPending = todayItems.length - todayCompleted;
   const remainingWeekCourses = courses.filter((course) => Number(course.weekday) > currentWeekday || (Number(course.weekday) === currentWeekday && course.endTime > now));
   const countdowns = [...state.data.countdowns].sort((a, b) => a.eventDate.localeCompare(b.eventDate)).slice(0, 2);
-  const quote = getDailyQuote(date);
   return `<div class="page-content dashboard-content">
     <div class="welcome-row"><div class="welcome-copy"><h1>本週課表</h1><p data-home-course-summary>${escapeHtml(state.user.displayName)}，今天有 ${todayCourses.length} 堂課；今日事項 ${todayCompleted} 項已完成、${todayPending} 項未完成；本週還有 ${remainingWeekCourses.length} 堂課。</p></div><div class="welcome-meta"><div><strong>${escapeHtml(formatDate(date))}</strong><span>${escapeHtml(currentWeekLabel(date, state.data.profile))}</span></div><details class="quick-create"><summary aria-label="新增課程或事項">＋</summary><div class="quick-create-menu"><button type="button" data-action="new-course">新增課程</button><button type="button" data-action="new-item">新增事項</button></div></details></div></div>
     <div class="dashboard-grid">
@@ -270,7 +302,7 @@ function renderHome() {
         ${countdownPreview(countdowns, date)}
       </aside>
     </div>
-    <div class="dashboard-secondary"><section class="panel quote-card"><span class="eyebrow">今日一句 · ${escapeHtml(quote.date)}</span><blockquote tabindex="0" aria-label="今日佳句，可水平捲動閱讀">${escapeHtml(quote.text)}</blockquote><div class="quote-attribution"><span>${escapeHtml(quote.author)}</span><span>${escapeHtml(quote.work)}</span></div><div class="source-line">${escapeHtml(quote.rightsNote)} · <a href="${escapeHtml(quote.sourceUrl)}" target="_blank" rel="noreferrer">查看來源</a></div></section></div>
+    <div class="dashboard-secondary">${quotePanel(date)}</div>
     <div class="privacy-note"><span>◈</span><p>登入由 Firebase Authentication 管理；課表與設定已依帳號同步至 Firestore。</p></div>
     <div class="footer-note">DAYLINE <span>·</span> 給每個日常一點從容</div>
   </div>`;
@@ -505,6 +537,20 @@ async function handleClick(event) {
       state.horoscopeError = "運勢資料暫時無法載入，請確認網路後重試。";
     } finally {
       state.horoscopeLoading = false;
+      if (state.route === "home") render();
+    }
+    return;
+  }
+  if (action === "retry-quote") {
+    state.quoteLoading = true;
+    state.quoteError = "";
+    render();
+    try {
+      state.quoteIndex = await loadDailyQuoteIndex();
+    } catch {
+      state.quoteError = "佳句資料暫時無法載入，請確認網路後重試。";
+    } finally {
+      state.quoteLoading = false;
       if (state.route === "home") render();
     }
     return;

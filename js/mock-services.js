@@ -183,17 +183,39 @@ export function getDailyHoroscope(index, sign, date = taipeiDate()) {
   };
 }
 
-const demoQuotes = [
-  { text: "慢一點也沒關係，重要的是知道自己正往哪裡去。", author: "Dayline 編輯部" },
-  { text: "Small steps still move you forward.", author: "Dayline" },
-  { text: "把注意力放在能做的事上，下一步自然會出現。", author: "Dayline 編輯部" },
-  { text: "Let the day unfold, one thoughtful choice at a time.", author: "Dayline" },
-  { text: "不必一次抵達，持續出發也算一種方向。", author: "Dayline 編輯部" },
-  { text: "Make room for what matters, and begin where you are.", author: "Dayline" },
-  { text: "留心正在發生的事，答案常藏在眼前。", author: "Dayline 編輯部" },
-];
-export function getDailyQuote(date = taipeiDate()) {
-  const index = Number(date.slice(-2)) % demoQuotes.length;
-  const quote = demoQuotes[index];
-  return { date, ...quote, work: "Dayline 示範文案", sourceUrl: "./js/mock-services.js", rightsNote: "Dayline 原創示範文案 · 無外部引用" };
+let dailyQuoteIndexPromise;
+
+export function loadDailyQuoteIndex() {
+  if (!dailyQuoteIndexPromise) {
+    dailyQuoteIndexPromise = fetch(new URL("../data/daily-quotes-by-date.json", import.meta.url))
+      .then((response) => {
+        if (!response.ok) throw new Error(`佳句資料載入失敗（HTTP ${response.status}）。`);
+        return response.json();
+      })
+      .then((index) => {
+        if (index?.version !== 1 || index?._meta?.timezone !== "Asia/Taipei" || typeof index?._meta?.rightsBasis !== "string") {
+          throw new Error("佳句資料格式不正確。");
+        }
+        for (const [date, quote] of Object.entries(index)) {
+          if (date === "version" || date === "_meta") continue;
+          if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !quote || quote.date !== date) throw new Error("佳句資料包含無效日期。");
+          if (["text", "author", "work", "sourceUrl", "rightsNote"].some((field) => typeof quote[field] !== "string" || !quote[field].trim())) {
+            throw new Error(`${date} 的佳句來源資料不完整。`);
+          }
+          if (new URL(quote.sourceUrl).protocol !== "https:") throw new Error(`${date} 的佳句來源網址必須使用 HTTPS。`);
+        }
+        return index;
+      })
+      .catch((error) => {
+        dailyQuoteIndexPromise = null;
+        throw error;
+      });
+  }
+  return dailyQuoteIndexPromise;
+}
+
+export function getDailyQuote(index, date = taipeiDate()) {
+  const quote = index?.[date];
+  if (!quote) return { status: "missing", date };
+  return { status: "available", ...quote };
 }
