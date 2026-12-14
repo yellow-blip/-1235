@@ -1,9 +1,8 @@
 import { addDays, countdownLabel, currentTimeLabel, dateWeekday, dayDifference, dueLabel, formatDate, formatShortDate, taipeiDate, todayWeekday, weekLabel } from "./date-utils.js?v=20261213themefix";
 import { getDailyHoroscope, getDailyQuote, getWeather, loadDailyHoroscopeIndex, loadDailyQuoteIndex, searchTaiwanLocations, TAIWAN_CITIES, ZODIAC_SIGNS } from "./mock-services.js?v=20261214dailyquote";
-import { isFirebaseConfigured, signInWithGoogle, signOutFirebase, subscribeToAuth } from "./firebase-auth.js?v=20261213themefix";
+import { isFirebaseConfigured, signInWithGoogle, signOutFirebase, subscribeToAuth } from "./firebase-auth.js?v=20261214noai";
 import { tasksByCourse } from "./mock-repository.js?v=20261213themefix";
 import { firestoreRepository as mockRepository } from "./firebase-repository.js?v=20261213themefix";
-import { generateDailyStudyPlan } from "./firebase-ai.js?v=20261213themefix";
 import { buildWeekTable, PERIODS, periodEnd, periodStart } from "./timetable-utils.js?v=20261213themefix";
 
 const loginView = document.querySelector("#login-view");
@@ -13,7 +12,7 @@ const dialogRoot = document.querySelector("#dialog-root");
 const toastRegion = document.querySelector("#toast-region");
 const routeTitles = { home: "今日總覽", courses: "課程管理", tasks: "課程事項", countdowns: "事件倒數", settings: "設定" };
 const taskTypeLabels = { assignment: "作業", exam: "考試", todo: "待辦" };
-const state = { user: null, data: null, route: "home", weather: null, weatherLoading: false, weatherError: "", weatherExpanded: false, horoscopeIndex: null, horoscopeLoading: false, horoscopeError: "", quoteIndex: null, quoteLoading: false, quoteError: "", studyPlan: null, studyPlanLoading: false, studyPlanError: "", weatherLocationSelection: null, locationSearchResults: [] };
+const state = { user: null, data: null, route: "home", weather: null, weatherLoading: false, weatherError: "", weatherExpanded: false, horoscopeIndex: null, horoscopeLoading: false, horoscopeError: "", quoteIndex: null, quoteLoading: false, quoteError: "", weatherLocationSelection: null, locationSearchResults: [] };
 state.mobileScheduleDay = todayWeekday();
 let lastFocusedElement = null;
 let toastTimer;
@@ -53,8 +52,6 @@ function showToast(message, tone = "success") {
 
 async function startSession(user) {
   state.user = user;
-  state.studyPlan = null;
-  state.studyPlanError = "";
   document.querySelector("#auth-note").textContent = "正在從 Firestore 載入你的資料…";
   state.data = await mockRepository.connect(user);
   if (state.user?.id !== user.id) return;
@@ -106,9 +103,6 @@ function clearSession() {
   state.quoteIndex = null;
   state.quoteError = "";
   state.quoteLoading = false;
-  state.studyPlan = null;
-  state.studyPlanError = "";
-  state.studyPlanLoading = false;
   state.weather = null;
   state.weatherError = "";
   state.weatherLocationSelection = null;
@@ -225,20 +219,6 @@ function renderWeeklyTimetable(courses, items, date) {
   return `<div class="mobile-day-picker" role="group" aria-label="選擇一週課表">${table.weekdays.map((day) => `<button type="button" data-action="select-schedule-day" data-weekday="${day}" class="${day === state.mobileScheduleDay ? "active" : ""}" aria-pressed="${day === state.mobileScheduleDay}">${weekLabel(day).replace("星期", "週")}</button>`).join("")}</div><div class="timetable-scroll"><table class="weekly-timetable" data-mobile-day="${state.mobileScheduleDay}"><thead><tr><th scope="col" class="period-heading">節次</th>${dayHeaders}</tr></thead><tbody>${rows}</tbody></table></div>`;
 }
 
-function studyPlanPanel(date) {
-  const plan = state.studyPlan?.date === date ? state.studyPlan.text : "";
-  const buttonText = state.studyPlanLoading
-    ? "正在整理課表…"
-    : (plan ? "重新產生建議" : "產生今日建議");
-  return `<section class="panel study-plan-card">
-    <div class="section-heading"><div><span class="eyebrow">GEMINI AI</span><h2>今日讀書建議</h2></div><span class="study-plan-icon" aria-hidden="true">✦</span></div>
-    ${plan ? `<p class="study-plan-copy">${escapeHtml(plan)}</p>` : `<p class="muted-copy">根據今天的課程和近期未完成事項，整理一份可執行的讀書建議。</p>`}
-    ${state.studyPlanError ? `<p class="study-plan-error" role="alert">${escapeHtml(state.studyPlanError)}</p>` : ""}
-    <button class="button button-secondary button-small" type="button" data-action="generate-study-plan" ${state.studyPlanLoading ? "disabled" : ""}>${buttonText}</button>
-    <p class="study-plan-disclosure">課表和近期未完成事項會傳送至 Gemini 產生建議。</p>
-  </section>`;
-}
-
 function countdownPreview(countdowns, date) {
   return `<section class="panel countdown-panel"><div class="section-heading"><div><span class="eyebrow">COMING UP</span><h2>重要日子</h2></div><button class="icon-button" data-action="new-countdown" aria-label="新增事件倒數" type="button">＋</button></div>${countdowns.length ? `<div class="countdown-mini-list">${countdowns.map((item) => `<div class="countdown-mini"><div class="countdown-date-badge"><span>${formatShortDate(item.eventDate).split("/")[0]}</span><strong>${formatShortDate(item.eventDate).split("/")[1]}</strong></div><div class="countdown-mini-copy"><strong>${escapeHtml(item.titleSnapshot)}</strong><span>${escapeHtml(countdownLabel(item.eventDate, date))}</span></div></div>`).join("")}</div>` : `<div class="compact-empty">還沒有加入倒數的日子。</div>`}<button class="text-button countdown-all" data-route="countdowns">查看所有倒數 <span aria-hidden="true">→</span></button></section>`;
 }
@@ -297,7 +277,6 @@ function renderHome() {
         </section>
       </div>
       <aside class="dashboard-aside">${weatherPanel()}
-        ${studyPlanPanel(date)}
         ${horoscopePanel(date)}
         ${countdownPreview(countdowns, date)}
       </aside>
@@ -618,38 +597,6 @@ async function handleClick(event) {
   }
   if (action === "weather-refresh") { refreshWeather(true); return; }
   if (action === "weather-toggle") { state.weatherExpanded = !state.weatherExpanded; render(); return; }
-  if (action === "generate-study-plan") {
-    state.studyPlanLoading = true;
-    state.studyPlanError = "";
-    render();
-    try {
-      const date = today();
-      const todayWeekday = dateWeekday(date);
-      const courseTitles = new Map(state.data.courses.map((course) => [course.id, course.title]));
-      const courses = state.data.courses
-        .filter((course) => course.weekday === todayWeekday)
-        .sort((left, right) => left.startTime.localeCompare(right.startTime))
-        .map(({ title, startTime, endTime, location, instructor }) => ({ title, startTime, endTime, location, instructor }));
-      const upcomingItems = state.data.courseItems
-        .filter((item) => !item.completed && item.dueDate >= date && item.dueDate <= addDays(date, 6))
-        .sort((left, right) => left.dueDate.localeCompare(right.dueDate))
-        .slice(0, 40)
-        .map(({ title, type, dueDate, courseId }) => ({
-          title,
-          type: taskTypeLabels[type] || type,
-          dueDate,
-          courseTitle: courseTitles.get(courseId) || "未命名課程",
-        }));
-      const plan = await generateDailyStudyPlan({ date, courses, upcomingItems });
-      state.studyPlan = { date: plan.date, text: plan.text };
-    } catch (cause) {
-      state.studyPlanError = cause.message || "暫時無法產生讀書建議，請稍後再試。";
-    } finally {
-      state.studyPlanLoading = false;
-      if (state.route === "home") render();
-    }
-    return;
-  }
 }
 
 appShell.addEventListener("click", (event) => {

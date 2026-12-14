@@ -99,7 +99,7 @@ h3 { margin-bottom: 7px; font-size: 16px; }
 .dashboard-grid { display: grid; grid-template-columns: minmax(0, 1fr) 276px; align-items: start; gap: 17px; }
 .dashboard-main-column, .dashboard-aside { display: grid; min-width: 0; gap: 17px; }
 .panel { min-width: 0; border: 1px solid #e7ebe6; border-radius: 12px; background: var(--paper); box-shadow: var(--shadow); }
-.schedule-panel, .task-summary-panel, .weather-panel, .countdown-panel, .horoscope-card, .quote-card, .study-plan-card { padding: 20px; }
+.schedule-panel, .task-summary-panel, .weather-panel, .countdown-panel, .horoscope-card, .quote-card { padding: 20px; }
 .section-heading, .panel-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .section-heading { margin-bottom: 16px; }
 .section-heading .eyebrow, .panel-heading .eyebrow { margin-bottom: 4px; }
@@ -212,14 +212,9 @@ h3 { margin-bottom: 7px; font-size: 16px; }
 .dashboard-aside .weather-sun { width: 50px; height: 50px; font-size: 29px; }
 .dashboard-aside .weather-range { gap: 7px 9px; }
 .dashboard-aside .hourly-list { min-width: 540px; }
-.dashboard-aside .horoscope-card, .dashboard-aside .quote-card, .dashboard-aside .countdown-panel, .dashboard-aside .study-plan-card { padding: 16px; }
+.dashboard-aside .horoscope-card, .dashboard-aside .quote-card, .dashboard-aside .countdown-panel { padding: 16px; }
 .dashboard-aside .horoscope-card { min-height: auto; }
 .dashboard-aside .daily-copy { margin: 8px 0 10px; font-size: 11px; }
-.study-plan-icon { color: #648b70; font-size: 20px; }
-.study-plan-copy { margin: 8px 0 13px; color: #53665a; font-size: 12px; line-height: 1.8; white-space: pre-line; }
-.study-plan-error { margin: 0 0 10px; color: #a54f49; font-size: 11px; line-height: 1.6; }
-.study-plan-card .button { margin-top: 4px; }
-.study-plan-disclosure { margin: 9px 0 0; color: #9aa49d; font-size: 9px; line-height: 1.5; }
 .dashboard-aside .quote-card { min-height: auto; background: #f3f6f0; }
 .dashboard-aside .quote-card blockquote { margin-top: 11px; font-size: 12px; }
 .dashboard-aside .countdown-panel .section-heading { margin-bottom: 5px; }
@@ -407,7 +402,7 @@ h3 { margin-bottom: 7px; font-size: 16px; }
   .sidebar { width: 218px; padding-right: 14px; padding-left: 14px; }
   .main-column { margin-left: 218px; }
   .dashboard-grid { grid-template-columns: minmax(0, 1fr) 258px; gap: 13px; }
-  .schedule-panel, .task-summary-panel, .weather-panel, .countdown-panel, .horoscope-card, .quote-card, .study-plan-card { padding: 16px; }
+  .schedule-panel, .task-summary-panel, .weather-panel, .countdown-panel, .horoscope-card, .quote-card { padding: 16px; }
   .daily-content-grid { grid-template-columns: 1fr; }
   .horoscope-card, .quote-card { min-height: auto; }
 }
@@ -461,7 +456,7 @@ h3 { margin-bottom: 7px; font-size: 16px; }
   .dashboard-main-column, .dashboard-aside { gap: 12px; }
   .dashboard-aside { grid-template-columns: 1fr; }
   .privacy-note { grid-column: auto; }
-  .schedule-panel, .task-summary-panel, .weather-panel, .countdown-panel, .horoscope-card, .quote-card, .study-plan-card { padding: 15px; }
+  .schedule-panel, .task-summary-panel, .weather-panel, .countdown-panel, .horoscope-card, .quote-card { padding: 15px; }
   .timetable-panel { padding: 14px 10px 12px; }
   .timetable-heading { margin-right: 4px; margin-left: 4px; }
   .timetable-hint { margin-right: 4px; margin-left: 4px; font-size: 9px; }
@@ -656,7 +651,16 @@ h3 { margin-bottom: 7px; font-size: 16px; }
   .weekly-timetable thead th span, .weekly-timetable thead th strong { display: block; margin: 0; font-size: 12px; }
   .weekly-timetable tbody th span { font-size: 12px; }
   .timetable-course h3 { font-size: 12px; }
+  .weekly-timetable .timetable-course-heading { display: block; }
+  .weekly-timetable .timetable-course-heading .course-badges,
+  .weekly-timetable .timetable-course > .current-course-status,
+  .weekly-timetable .timetable-course-top,
+  .weekly-timetable .timetable-instructor,
+  .weekly-timetable .timetable-tasks,
+  .weekly-timetable .timetable-add-task { display: none !important; }
   .timetable-course-details { display: block; }
+  .weekly-timetable .timetable-room { display: block; margin-top: 4px; overflow: visible; overflow-wrap: anywhere; white-space: normal; }
+  .weekly-timetable .timetable-course h3 { overflow: visible; overflow-wrap: anywhere; text-overflow: clip; white-space: normal; }
   .timetable-course { overflow: visible; }
   .horoscope-card .daily-copy, .quote-card blockquote { font-size: 16px; }
 }

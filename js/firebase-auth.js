@@ -1,4 +1,4 @@
-import { appCheckConfig, firebaseConfig, isFirebaseConfigured } from "./firebase-config.js?v=20261213themefix";
+import { firebaseConfig, isFirebaseConfigured } from "./firebase-config.js?v=20261214noai";
 
 const sdkBase = "https://www.gstatic.com/firebasejs/13.5.0";
 let firebasePromise;
@@ -12,17 +12,8 @@ async function getFirebase() {
       import(`${sdkBase}/firebase-app.js`),
       import(`${sdkBase}/firebase-auth.js`),
       import(`${sdkBase}/firebase-firestore.js`),
-      appCheckConfig.recaptchaEnterpriseSiteKey
-        ? import(`${sdkBase}/firebase-app-check.js`)
-        : Promise.resolve(null),
-    ]).then(([appSdk, authSdk, firestoreSdk, appCheckSdk]) => {
+    ]).then(([appSdk, authSdk, firestoreSdk]) => {
       const app = appSdk.initializeApp(firebaseConfig);
-      if (appCheckSdk) {
-        appCheckSdk.initializeAppCheck(app, {
-          provider: new appCheckSdk.ReCaptchaEnterpriseProvider(appCheckConfig.recaptchaEnterpriseSiteKey),
-          isTokenAutoRefreshEnabled: true,
-        });
-      }
       const auth = authSdk.getAuth(app);
       const db = firestoreSdk.getFirestore(app);
       return { app, appSdk, authSdk, firestoreSdk, auth, db };
