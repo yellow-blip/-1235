@@ -618,6 +618,8 @@ h3 { margin-bottom: 7px; font-size: 16px; }
 .is-today-course { border-left-color: #668f6c; }
 .is-current-course { outline: 2px solid #e29b4c; outline-offset: -2px; background: #fff7e8 !important; box-shadow: 0 0 0 3px rgba(226,155,76,.16); }
 .timetable-course { position: relative; z-index: 1; min-height: 62px; overflow: hidden; transition: transform .24s ease, box-shadow .24s ease, background .2s ease; }
+.weekly-timetable tbody td.multi-period-cell { position: relative; }
+.weekly-timetable tbody td.multi-period-cell > .timetable-course { position: absolute; inset: 3px; box-sizing: border-box; min-height: 0; }
 .timetable-course h3 { margin: 0; font-size: 14px; line-height: 1.4; }
 .timetable-course.is-long-course .timetable-course-heading h3 { flex: 1 1 0; min-width: 0; overflow: visible; overflow-wrap: anywhere; text-overflow: clip; white-space: normal; font-size: 14px; }
 .timetable-course-details { display: none; }

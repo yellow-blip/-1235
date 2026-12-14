@@ -176,7 +176,8 @@ function renderWeeklyTimetable(courses, items, date) {
     const todayClass = weekday === todayDay ? "schedule-today" : "";
     if (!slotCourses.length) return `<td data-weekday="${weekday}" class="empty-slot ${todayClass}"><button class="slot-add" data-action="new-course" data-weekday="${weekday}" type="button" aria-label="在${weekLabel(weekday)}第 ${period} 節新增課程">＋</button></td>`;
     const rowSpan = slotCourses.length === 1 ? ` rowspan="${slotCourses[0].spanPeriods}"` : "";
-    return `<td${rowSpan} data-weekday="${weekday}" class="${todayClass}">${slotCourses.map((course) => {
+    const cellClasses = [todayClass, slotCourses.length === 1 && slotCourses[0].spanPeriods > 1 ? "multi-period-cell" : ""].filter(Boolean).join(" ");
+    return `<td${rowSpan} data-weekday="${weekday}" class="${cellClasses}">${slotCourses.map((course) => {
       const related = items.filter((item) => item.courseId === course.id).sort((a, b) => a.dueDate.localeCompare(b.dueDate));
       const visibleItems = related.slice(0, 2);
       const current = weekday === todayDay && now >= course.startTime && now < course.endTime;
