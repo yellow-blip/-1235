@@ -43,6 +43,7 @@ function applyAppearance() {
   appShell.dataset.theme = theme;
   appShell.dataset.atmosphere = atmosphere;
   appShell.dataset.weather = weatherKind;
+  document.querySelector(".topbar")?.style.setProperty("--weather-mark", `"${weatherSymbol || "☁️"}"`);
 }
 function showToast(message, tone = "success") {
   clearTimeout(toastTimer);
@@ -131,7 +132,7 @@ document.querySelector("#login-button").addEventListener("click", async (event) 
   } finally { button.disabled = false; }
 });
 
-function render() {
+function render(animate = false) {
   if (!state.user || !state.data) return;
   applyAppearance();
   const { displayName, initials } = state.user;
@@ -142,6 +143,7 @@ function render() {
   });
   const pages = { home: renderHome, courses: renderCourses, tasks: renderTasks, countdowns: renderCountdowns, settings: renderSettings };
   viewRoot.innerHTML = pages[state.route]();
+  viewRoot.classList.toggle("view-enter", animate);
 }
 
 function currentWeekLabel(date, profile) {
@@ -156,7 +158,7 @@ function currentWeekLabel(date, profile) {
 function navigate(route) {
   if (!(route in routeTitles)) return;
   state.route = route;
-  render();
+  render(true);
   viewRoot.focus({ preventScroll: true });
   window.scrollTo({ top: 0, behavior: "smooth" });
 }
@@ -445,6 +447,13 @@ function countdownForm(countdown = null) {
 async function saveDialogForm(form) {
   const data = new FormData(form);
   if (!form.reportValidity()) return;
+  const submitButton = form.querySelector('[type="submit"]');
+  const originalLabel = submitButton?.innerHTML;
+  if (submitButton) {
+    submitButton.disabled = true;
+    submitButton.setAttribute("aria-busy", "true");
+    submitButton.innerHTML = '<span class="button-spinner" aria-hidden="true"></span>儲存中…';
+  }
   try {
     if (form.dataset.kind === "course") {
       const startPeriod = Number(data.get("startPeriod"));
@@ -474,6 +483,13 @@ async function saveDialogForm(form) {
       closeDialog(); await refreshData(); render(); showToast(form.dataset.id ? "自訂事件已更新。" : "已加入事件倒數。");
     }
   } catch (error) { dialogError(error.message || "儲存失敗，請確認資料後重試。"); }
+  finally {
+    if (submitButton?.isConnected) {
+      submitButton.disabled = false;
+      submitButton.removeAttribute("aria-busy");
+      submitButton.innerHTML = originalLabel;
+    }
+  }
 }
 
 async function refreshWeather(force = false) {
@@ -575,7 +591,20 @@ async function handleClick(event) {
   if (action === "new-item") { itemForm(null, button.dataset.courseId || ""); return; }
   if (action === "edit-item") { itemForm(state.data.courseItems.find((item) => item.id === id)); return; }
   if (action === "toggle-item") {
-    const completed = await mockRepository.toggleItem(state.user.id, id); await refreshData(); render(); showToast(completed ? "已標記完成。" : "已標記未完成。"); return;
+    button.disabled = true;
+    button.classList.add("is-saving");
+    button.setAttribute("aria-busy", "true");
+    try {
+      const completed = await mockRepository.toggleItem(state.user.id, id);
+      await refreshData(); render(); showToast(completed ? "已標記完成。" : "已標記未完成。");
+    } finally {
+      if (button.isConnected) {
+        button.disabled = false;
+        button.classList.remove("is-saving");
+        button.removeAttribute("aria-busy");
+      }
+    }
+    return;
   }
   if (action === "delete-item") {
     const item = state.data.courseItems.find((record) => record.id === id);
@@ -689,6 +718,13 @@ viewRoot.addEventListener("submit", async (event) => {
     document.querySelector("#weather-city")?.focus();
     return;
   }
+  const submitButton = event.target.querySelector('[type="submit"]');
+  const originalLabel = submitButton?.innerHTML;
+  if (submitButton) {
+    submitButton.disabled = true;
+    submitButton.setAttribute("aria-busy", "true");
+    submitButton.innerHTML = '<span class="button-spinner" aria-hidden="true"></span>儲存中…';
+  }
   try {
     const weatherLocation = { label: city.label, latitude: city.latitude, longitude: city.longitude };
     await mockRepository.saveProfile(state.user.id, { weatherLocation, uiTheme: data.get("uiTheme") || "auto", zodiacSign: data.get("zodiac") || null, weekStartDate: data.get("weekStartDate"), weekCount: Number(data.get("weekCount")), timeZone: "Asia/Taipei" });
@@ -698,6 +734,12 @@ viewRoot.addEventListener("submit", async (event) => {
     refreshWeather();
   } catch (cause) {
     showToast(cause.message || "雲端儲存失敗，請重試。", "error");
+  } finally {
+    if (submitButton?.isConnected) {
+      submitButton.disabled = false;
+      submitButton.removeAttribute("aria-busy");
+      submitButton.innerHTML = originalLabel;
+    }
   }
 });
 
