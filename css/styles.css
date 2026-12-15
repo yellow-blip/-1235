@@ -379,20 +379,35 @@ h3 { margin-bottom: 7px; font-size: 16px; }
 @keyframes toast-in { from { opacity: 0; transform: translateY(5px); } to { opacity: 1; transform: translateY(0); } }
 
 /* 登入 */
-.login-screen { position: relative; display: grid; min-height: 100vh; place-items: center; overflow: hidden; padding: 35px 20px 65px; background: #f1f5f0; }
-.login-card { position: relative; z-index: 1; width: min(450px, 100%); padding: 43px 45px 38px; border: 1px solid rgba(226, 233, 226, .95); border-radius: 16px; background: rgba(255, 255, 255, .96); box-shadow: 0 20px 70px rgba(44, 68, 49, .08); }
-.brand-login { margin-bottom: 43px; }
-.login-card > .eyebrow { margin-bottom: 10px; color: #819787; }
-.login-card h1 { margin-bottom: 14px; font-size: 34px; line-height: 1.35; }
-.login-copy { margin-bottom: 27px; color: #87948c; font-size: 12px; line-height: 1.8; }
+.login-screen { --login-ink: #28344b; --login-muted: #79849a; --login-accent: #e17e5d; position: relative; display: grid; min-height: 100vh; place-items: center; overflow: hidden; padding: 35px 20px 65px; background: radial-gradient(ellipse at 50% 46%, #fffdf8 0, #fff9ed 42%, #f8ead8 100%); }
+.login-card { position: relative; z-index: 1; width: min(450px, 100%); padding: 43px 45px 38px; border: 1px solid rgba(255, 255, 255, .88); border-radius: 24px; background: rgba(255, 255, 255, .91); box-shadow: 0 24px 80px rgba(89, 72, 56, .14), 0 3px 12px rgba(89, 72, 56, .05); backdrop-filter: blur(12px); }
+.brand-login { margin-bottom: 43px; color: var(--login-ink); }
+.login-card .brand-mark { border-radius: 12px; background: linear-gradient(145deg, #f0a05e, #df7057); font-family: inherit; font-size: 16px; letter-spacing: 0; padding: 0; }
+.login-card > .eyebrow { margin-bottom: 10px; color: #c67956; letter-spacing: 2px; }
+.login-card h1 { margin-bottom: 14px; color: var(--login-ink); font-size: 34px; line-height: 1.45; }
+.login-copy { margin-bottom: 27px; color: var(--login-muted); font-size: 13px; line-height: 1.9; }
+.login-card .button-primary { border-color: #e17e5d; background: #e17e5d; box-shadow: 0 5px 14px rgba(225, 126, 93, .2); }
+.login-card .button-primary:hover { border-color: #c96549; background: #c96549; }
 .button-google { width: 100%; min-height: 45px; margin-top: 2px; }
 .google-g { font-family: Arial, sans-serif; font-size: 16px; font-weight: 700; }
-.demo-note { display: flex; align-items: center; justify-content: center; gap: 7px; margin: 17px 0 0; color: #8d9a90; font-size: 10px; }
-.status-dot { width: 6px; height: 6px; border-radius: 50%; background: #8eaf94; }
-.login-footer { position: absolute; bottom: 23px; color: #a1afa3; font-size: 9px; letter-spacing: 1.4px; }
+.demo-note { display: flex; align-items: center; justify-content: center; gap: 7px; margin: 17px 0 0; color: #9298a3; font-size: 10px; }
+.login-screen .status-dot { width: 6px; height: 6px; border-radius: 50%; background: #80a68b; }
+.login-footer { position: absolute; bottom: 23px; color: #a18c79; font-size: 10px; letter-spacing: 1px; }
 .login-decoration { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
-.sun-shape { position: absolute; top: 12%; right: 13%; width: 190px; height: 190px; border: 1px solid rgba(175, 196, 174, .26); border-radius: 50%; box-shadow: 0 0 0 22px rgba(255, 255, 255, .17), 0 0 0 52px rgba(255, 255, 255, .13); }
-.leaf-shape { position: absolute; bottom: 7%; left: 7%; width: 260px; height: 100px; border: 1px solid rgba(163, 187, 166, .28); border-radius: 100% 0 100% 0; transform: rotate(-23deg); }
+.sun-shape { position: absolute; top: 11%; right: 14%; width: 126px; height: 126px; border-radius: 50%; background: linear-gradient(145deg, #ffd77c, #f4a25f); box-shadow: 0 0 0 15px rgba(245, 182, 101, .12), 0 0 0 38px rgba(245, 182, 101, .08), 0 0 60px rgba(237, 161, 86, .24); }
+.cloud-shape { position: absolute; width: 138px; height: 42px; border-radius: 30px; background: rgba(255, 255, 255, .8); box-shadow: 0 10px 30px rgba(133, 127, 135, .08); }
+.cloud-shape::before, .cloud-shape::after { position: absolute; content: ""; border-radius: 50%; background: inherit; }
+.cloud-shape::before { width: 54px; height: 54px; left: 24px; bottom: 10px; }
+.cloud-shape::after { width: 41px; height: 41px; left: 62px; bottom: 9px; }
+.cloud-one { top: 27%; left: 12%; transform: scale(.92); }
+.cloud-two { right: 12%; bottom: 17%; transform: scale(1.12); opacity: .7; }
+.weather-star { position: absolute; color: #e5a45c; text-shadow: 0 2px 12px rgba(222, 162, 91, .25); }
+.star-one { top: 23%; right: 33%; font-size: 28px; }
+.star-two { left: 23%; bottom: 25%; font-size: 36px; color: #8299bc; }
+.star-three { top: 17%; left: 32%; font-size: 17px; color: #c7888b; }
+.weather-orbit { position: absolute; width: 8px; height: 8px; border: 2px solid #e6a46d; border-radius: 50%; opacity: .7; }
+.orbit-one { top: 37%; right: 23%; }
+.orbit-two { left: 15%; top: 58%; width: 12px; height: 12px; border-color: #9ba9c0; }
 
 @media (min-width: 1600px) {
   .page-content { padding-right: 66px; padding-left: 66px; }

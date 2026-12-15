@@ -3,29 +3,29 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="theme-color" content="#f5f7f4" />
-    <meta name="description" content="Dayline 課表與行程管理系統，快速掌握每日課程、事項、天氣與重要事件。" />
-    <title>Dayline — 課表與行程管理</title>
-    <link rel="stylesheet" href="./css/styles.css?v=20261214currenttime" />
+    <meta name="theme-color" content="#f8f2e8" />
+    <meta name="description" content="今天課程，輕鬆掌握每日課程、事項、天氣與重要事件。" />
+    <title>今天課程</title>
+    <link rel="stylesheet" href="./css/styles.css?v=20261215todaycourses" />
   </head>
   <body>
     <div id="login-view" class="login-screen" hidden>
-      <div class="login-decoration" aria-hidden="true"><span class="sun-shape"></span><span class="leaf-shape"></span></div>
+      <div class="login-decoration" aria-hidden="true"><span class="sun-shape"></span><span class="cloud-shape cloud-one"></span><span class="cloud-shape cloud-two"></span><span class="weather-star star-one">✦</span><span class="weather-star star-two">✧</span><span class="weather-star star-three">✦</span><span class="weather-orbit orbit-one"></span><span class="weather-orbit orbit-two"></span></div>
       <main class="login-card">
-        <a class="brand brand-login" href="#" aria-label="Dayline 首頁"><span class="brand-mark">d.</span><span>dayline</span></a>
-        <div class="eyebrow">YOUR DAY, IN RHYTHM</div>
-        <h1>把每一天，<br />安排得剛剛好。</h1>
-        <p class="login-copy">課表、課程進度和天氣，都在你每天打開的第一個畫面。</p>
+        <a class="brand brand-login" href="#" aria-label="今天課程首頁"><span class="brand-mark">今</span><span>今天課程</span></a>
+        <div class="eyebrow">A FRESH START</div>
+        <h1>新的一天，<br />從一個小小開始。</h1>
+        <p class="login-copy">整理好今天的課程與步調，帶著好心情出發。</p>
         <button id="login-button" class="button button-primary button-google" type="button"><span class="google-g" aria-hidden="true">G</span>使用 Google 帳號登入</button>
         <p class="demo-note"><span class="status-dot"></span><span id="auth-note">登入由 Firebase Authentication 管理；課表資料會同步至 Firestore。</span></p>
         <div id="login-error" class="form-error" role="alert" hidden></div>
       </main>
-      <footer class="login-footer">DAYLINE <span>·</span> 讓日常井然有序</footer>
+      <footer class="login-footer">今天課程 <span>·</span> 迎接每一個新的開始</footer>
     </div>
 
     <div id="app-shell" class="app-shell" hidden>
       <aside class="sidebar" aria-label="主導覽">
-        <a class="brand" href="#" data-route="home"><span class="brand-mark">d.</span><span>dayline</span></a>
+        <a class="brand" href="#" data-route="home"><span class="brand-mark">今</span><span>今天課程</span></a>
         <div class="side-label">工作空間</div>
         <nav class="side-nav" id="side-nav">
           <button class="nav-link" data-route="home"><span class="nav-icon">⌂</span><span>今日總覽</span></button>
@@ -47,6 +47,6 @@
 
     <div id="dialog-root"></div>
     <div id="toast-region" class="toast-region" aria-live="polite" aria-atomic="true"></div>
-    <script type="module" src="./js/app.js?v=20261214currenttime"></script>
+    <script type="module" src="./js/app.js?v=20261215todaycourses"></script>
   </body>
 </html>

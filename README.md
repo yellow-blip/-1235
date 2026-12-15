@@ -1,4 +1,4 @@
-# Dayline 課表與行程管理系統
+# 今天課程
 
 原生 HTML、CSS 與 JavaScript ES modules 專案。使用 Firebase Authentication 登入、Cloud Firestore 同步使用者資料，並使用 Open-Meteo 顯示即時天氣。外觀可依目前天氣與台北時間呈現，並可在設定中選擇自動或固定日／夜模式。此專案不使用 Cloud Functions。
 
