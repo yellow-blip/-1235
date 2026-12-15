@@ -35,7 +35,7 @@ function applyAppearance() {
   const theme = preferredTheme === "auto" ? (hour < 6 || hour >= 19 ? "night" : "day") : preferredTheme;
   const atmosphere = theme === "night" ? "night" : preferredTheme === "day" ? "day" : hour >= 17 && hour < 19 ? "evening" : hour < 11 ? "morning" : "day";
   const weatherKind = state.weather?.kind || "unknown";
-  const weatherSymbol = weatherKind === "clear" && atmosphere === "night" ? "🌙" : (state.weather?.icon || "");
+  const weatherSymbol = weatherKind === "clear" && atmosphere === "night" ? "🌙" : (state.weather?.icon || "☁️");
   document.body.dataset.theme = theme;
   document.body.dataset.atmosphere = atmosphere;
   document.body.dataset.weather = weatherKind;
@@ -43,7 +43,8 @@ function applyAppearance() {
   appShell.dataset.theme = theme;
   appShell.dataset.atmosphere = atmosphere;
   appShell.dataset.weather = weatherKind;
-  document.querySelector(".topbar")?.style.setProperty("--weather-mark", `"${weatherSymbol || "☁️"}"`);
+  viewRoot.dataset.weatherSymbol = weatherSymbol;
+  viewRoot.dataset.weatherKind = weatherKind;
 }
 function showToast(message, tone = "success") {
   clearTimeout(toastTimer);
