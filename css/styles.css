@@ -816,7 +816,8 @@ body[data-theme="night"]::after { color: rgba(190, 210, 230, .18); }
 .weather-meta { color: #5d6c61; font-size: 11px; }
 .weather-meta a, .source-line a { color: var(--green-dark); font-weight: 650; text-underline-offset: 2px; }
 .weather-stale-note { margin-top: 5px; color: #765010; font-size: 11px; }
-.quote-card blockquote, .dashboard-secondary .quote-card blockquote { max-width: 100%; overflow-x: auto; white-space: nowrap; scrollbar-width: thin; font-size: 15px; line-height: 1.55; }
+.quote-card blockquote, .dashboard-secondary .quote-card blockquote { max-width: 100%; overflow: visible; overflow-wrap: anywhere; white-space: normal; font-size: 22px; line-height: 1.65; }
+@media (max-width: 620px) { .quote-card blockquote, .dashboard-secondary .quote-card blockquote { font-size: 18px; } }
 .theme-select-field { width: min(100%, 250px); margin-left: auto; }
 body[data-theme="night"] .task-note { color: #b9cabc; }
 body[data-theme="night"] .deadline-danger { color: #ffd0c8; background: #532f30; }
